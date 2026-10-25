@@ -62,11 +62,14 @@ class EvenementsGraph(TemplateView):
     def get_context_data(self, **kwargs):
         context = super(EvenementsGraph, self).get_context_data(**kwargs)
 
-        qs = Evenement.objects.exclude(debut_date=None)
+        qs = Evenement.objects.published(self.request).exclude(debut_date=None)
 
         username = self.request.GET.get('username')
 
         if username is not None:
+            # Same answer for unknown users, so that it can't list usernames.
+            if not self.request.user.is_superuser:
+                raise Http404
             User = get_user_model()
             if not User.objects.filter(username=username).exists():
                 raise Http404
