@@ -30,6 +30,8 @@ from libretto.models.base import PublishedModel, PublishedManager, \
 from typography.models import TypographicModel
 from common.utils.html import href
 
+from .panels import LargeSelectionPanel
+
 
 KIND_EVENEMENTS = 'evenements'
 KIND_OEUVRES = 'oeuvres'
@@ -43,6 +45,11 @@ KIND_CHOICES = (
 
 # Canonical presentation order of the kinds, whatever the stored order.
 KINDS_ORDER = (KIND_EVENEMENTS, KIND_OEUVRES, KIND_SOURCES)
+
+# The only M2M fields of ``Dossier`` that the selection chooser may edit.
+SELECTION_FIELDS = (
+    *KINDS_ORDER, 'lieux', 'individus', 'ensembles', 'filtre_oeuvres',
+    'filtre_sources', 'genres', 'types_de_sources', 'saisons')
 
 
 def kind_rules(*kinds):
@@ -240,24 +247,24 @@ class Dossier(Indexed, ClusterableModel, TreeModelMixin, PublishedModel):
         MultiFieldPanel([
             FieldRowPanel(['debut', 'fin']),
             FieldPanel('circonstance', attrs=kind_rules(KIND_EVENEMENTS)),
-            MultipleChooserPanel('dossiersaison_set', 'saison', heading=_('Saisons'),
-                                 attrs=kind_rules(KIND_EVENEMENTS)),
-            MultipleChooserPanel('dossierlieu_set', 'lieu', heading=_('Lieux')),
-            MultipleChooserPanel('dossierindividu_set', 'individu', heading=_('Individus')),
-            MultipleChooserPanel('dossierensemble_set', 'ensemble', heading=_('Ensembles')),
-            MultipleChooserPanel('dossierfiltreoeuvre_set', 'oeuvre', heading=_('Œuvres')),
-            MultipleChooserPanel('dossierfiltresource_set', 'source', heading=_('Sources')),
-            MultipleChooserPanel('dossiergenre_set', 'genre', heading=_('Genres d’œuvre'),
-                                 attrs=kind_rules(KIND_OEUVRES)),
-            MultipleChooserPanel('dossiertypedesource_set', 'type_de_source', heading=_('Types de source'),
-                                 attrs=kind_rules(KIND_SOURCES)),
+            LargeSelectionPanel('saisons', heading=_('Saisons'),
+                                attrs=kind_rules(KIND_EVENEMENTS)),
+            LargeSelectionPanel('lieux', heading=_('Lieux')),
+            LargeSelectionPanel('individus', heading=_('Individus')),
+            LargeSelectionPanel('ensembles', heading=_('Ensembles')),
+            LargeSelectionPanel('filtre_oeuvres', heading=_('Œuvres')),
+            LargeSelectionPanel('filtre_sources', heading=_('Sources')),
+            LargeSelectionPanel('genres', heading=_('Genres d’œuvre'),
+                                attrs=kind_rules(KIND_OEUVRES)),
+            LargeSelectionPanel('types_de_sources', heading=_('Types de source'),
+                                attrs=kind_rules(KIND_SOURCES)),
         ], heading=_('Sélection dynamique'), attrs=kind_rules(*KINDS_ORDER)),
-        MultipleChooserPanel('dossierevenement_set', 'evenement', heading=_('Sélection manuelle des événements'),
-                             attrs=kind_rules(KIND_EVENEMENTS)),
-        MultipleChooserPanel('dossieroeuvre_set', 'oeuvre', heading=_('Sélection manuelle des œuvres'),
-                             attrs=kind_rules(KIND_OEUVRES)),
-        MultipleChooserPanel('dossiersource_set', 'source', heading=_('Sélection manuelle des sources'),
-                             attrs=kind_rules(KIND_SOURCES)),
+        LargeSelectionPanel(KIND_EVENEMENTS, heading=_('Sélection manuelle des événements'),
+                            attrs=kind_rules(KIND_EVENEMENTS)),
+        LargeSelectionPanel(KIND_OEUVRES, heading=_('Sélection manuelle des œuvres'),
+                            attrs=kind_rules(KIND_OEUVRES)),
+        LargeSelectionPanel(KIND_SOURCES, heading=_('Sélection manuelle des sources'),
+                            attrs=kind_rules(KIND_SOURCES)),
     ]
 
     class Meta(PublishedModel.Meta):

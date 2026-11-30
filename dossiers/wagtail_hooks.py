@@ -1,11 +1,14 @@
+from django import forms
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied
-from django.http import Http404
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import path, reverse
 from django.utils.translation import gettext_lazy as _
+from django.views.decorators.http import require_POST
 from django.views.generic import View
 from wagtail import hooks
+from wagtail.admin.ui.tables import BaseColumn, TitleColumn
 from wagtail.admin.views.generic.base import WagtailAdminTemplateMixin
 from wagtail.admin.widgets import Button
 from wagtail.snippets.models import register_snippet
@@ -17,7 +20,8 @@ from libretto.wagtail_hooks import (
 )
 
 from .forms import DossierWagtailForm
-from .models import CategorieDeDossiers, Dossier
+from .models import CategorieDeDossiers, Dossier, SELECTION_FIELDS
+from .panels import selection_count_label, selection_preview
 
 
 # ``DossierWagtailForm`` redeclares ``types_de_donnees`` (a postgres ``ArrayField``
@@ -33,6 +37,15 @@ def register_dossier_icons(icons):
     ]
 
 
+def get_changeable_dossier(user, pk):
+    dossier = get_object_or_404(
+        scope_to_owner(Dossier.objects.all(), user), pk=pk)
+    if not Dossier.snippet_viewset.permission_policy \
+            .user_has_permission_for_instance(user, 'change', dossier):
+        raise PermissionDenied
+    return dossier
+
+
 class DossierConversionView(WagtailAdminTemplateMixin, View):
     """Confirmation page + action for the static <-> dynamic conversions.
 
@@ -41,7 +54,6 @@ class DossierConversionView(WagtailAdminTemplateMixin, View):
     """
     header_icon = 'folder-open'
     # All injected by ``DossierViewSet.get_conversion_view_kwargs()``.
-    permission_policy = None
     edit_url_name = None
     index_url_name = None
 
@@ -50,11 +62,7 @@ class DossierConversionView(WagtailAdminTemplateMixin, View):
         return super().dispatch(request, *args, **kwargs)
 
     def get_object(self, pk):
-        dossier = get_object_or_404(
-            scope_to_owner(Dossier.objects.all(), self.request.user), pk=pk)
-        if not self.permission_policy.user_has_permission_for_instance(
-                self.request.user, 'change', dossier):
-            raise PermissionDenied
+        dossier = get_changeable_dossier(self.request.user, pk)
         if not dossier.active_kinds:
             raise Http404
         return dossier
@@ -113,6 +121,191 @@ class ConvertToDynamicView(DossierConversionView):
         self.object.convert_to_dynamic()
 
 
+# -- Selections, edited in the chooser modal ----------------------------------
+# Each selection (``SELECTION_FIELDS``) has its target model's own chooser,
+# opened with ``?dossier=<pk>``: a checkbox per row, ticked when the object is
+# in that field of the dossier, and a filter on the selection. Each tick is
+# saved at once by ``toggle_selection``, since the modal reloads its rows on
+# every page change and would lose pending ticks.
+
+def selection_field(field_name):
+    return Dossier._meta.get_field(field_name)
+
+
+def selection_rows(dossier, field):
+    return field.remote_field.through.objects.filter(dossier=dossier)
+
+
+class SelectionCheckboxColumn(BaseColumn):
+    cell_template_name = 'wagtailadmin/dossiers/chooser/selection_cell.html'
+
+    def __init__(self, *args, selected_pks, toggle_url, field_name, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.selected_pks = selected_pks
+        self.toggle_url = toggle_url
+        self.field_name = field_name
+
+    def get_cell_context_data(self, instance, parent_context):
+        return {
+            **super().get_cell_context_data(instance, parent_context),
+            'checked': instance.pk in self.selected_pks,
+            'toggle_url': self.toggle_url,
+            'field_name': self.field_name,
+        }
+
+
+SELECTION_IN, SELECTION_OUT, SELECTION_ALL = 'in', 'out', 'all'
+
+
+class SelectionToggleWidget(forms.RadioSelect):
+    template_name = 'wagtailadmin/dossiers/chooser/selection_toggle.html'
+    legend = _('Sélection')
+
+    def __init__(self, *args, **kwargs):
+        # On every radio: Wagtail's chooser reloads the results when one changes.
+        super().__init__(*args, attrs={'data-chooser-modal-search-filter': True},
+                         **kwargs)
+
+    def get_context(self, *args, **kwargs):
+        context = super().get_context(*args, **kwargs)
+        context['widget']['legend'] = self.legend
+        return context
+
+    def format_value(self, value):
+        # A request without the parameter is filtered as "in" (see ``filter``).
+        return super().format_value(value or SELECTION_IN)
+
+
+class SelectionFilterMixin(forms.Form):
+    dossier = forms.IntegerField(widget=forms.HiddenInput)
+    # No label: the widget has its own screen-reader legend and a visible label
+    # would cost a row of height.
+    selection = forms.ChoiceField(
+        label='',
+        choices=[(SELECTION_IN, _('Dans la sélection')),
+                 (SELECTION_OUT, _('Hors de la sélection')),
+                 (SELECTION_ALL, _('Tous'))],
+        required=False,
+        widget=SelectionToggleWidget)
+
+    def __init__(self, *args, selection_pks, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.selection_pks = selection_pks
+
+    def filter(self, objects):
+        # Before the search, which returns results rather than a queryset.
+        choice = self.cleaned_data.get('selection') or SELECTION_IN
+        if choice == SELECTION_IN:
+            objects = objects.filter(pk__in=self.selection_pks)
+        elif choice == SELECTION_OUT:
+            objects = objects.exclude(pk__in=self.selection_pks)
+        return super().filter(objects)
+
+
+class SelectionChooserMixin:
+    field_name = None  # Set by ``register_selection_choosers``.
+
+    def get(self, request):
+        self.dossier = get_changeable_dossier(
+            request.user, request.GET.get('dossier'))
+        field = selection_field(self.field_name)
+        self.target_field = field.m2m_reverse_field_name()
+        self.rows = selection_rows(self.dossier, field)
+        return super().get(request)
+
+    def get_filter_form(self):
+        FilterForm = type('SelectionFilterForm', (
+            SelectionFilterMixin, self.get_filter_form_class()), {})
+        return FilterForm(self.request.GET, selection_pks=self.rows.values(
+            self.target_field))
+
+    def get_results_page(self, request):
+        page = super().get_results_page(request)
+        self.selected_pks = set(self.rows.filter(**{
+            f'{self.target_field}__in': [obj.pk for obj in page],
+        }).values_list(f'{self.target_field}_id', flat=True))
+        return page
+
+    @property
+    def title_column(self):
+        # In single-choice mode Wagtail's title is a link that "chooses" the
+        # object and closes the modal. Here it is a label for the row's
+        # checkbox (`dossier-selection-<pk>`), so a click ticks the row.
+        return TitleColumn('title', label=_('Title'), accessor=str,
+                           label_prefix='dossier-selection')
+
+    @property
+    def columns(self):
+        return [
+            SelectionCheckboxColumn(
+                'selection', label=_('Sélection'), width='1%',
+                selected_pks=self.selected_pks,
+                field_name=self.field_name,
+                toggle_url=reverse(
+                    'wagtailsnippets_dossiers_dossier:selection_toggle',
+                    args=(self.dossier.pk, self.field_name))),
+            *super().columns,
+        ]
+
+
+@require_POST
+def toggle_selection(request, pk, field_name):
+    if field_name not in SELECTION_FIELDS:
+        raise Http404
+    dossier = get_changeable_dossier(request.user, pk)
+    field = selection_field(field_name)
+    through = field.remote_field.through
+    target_field = field.m2m_reverse_field_name()
+    rows = selection_rows(dossier, field)
+    target_model = field.related_model
+    try:
+        target = target_model._default_manager.get(
+            pk=request.POST.get('target'))
+    except (target_model.DoesNotExist, ValueError, ValidationError):
+        return JsonResponse({'error': _('Élément introuvable.')}, status=400)
+    if request.POST.get('checked') == '1':
+        through.objects.get_or_create(dossier=dossier,
+                                      **{target_field: target})
+    else:
+        rows.filter(**{target_field: target}).delete()
+    preview, more = selection_preview(dossier, field_name)
+    return JsonResponse({
+        'count_label': selection_count_label(rows.count()),
+        'preview': preview,
+        'more': more,
+    })
+
+
+@hooks.register('register_admin_viewset')
+def register_selection_choosers():
+    viewsets = []
+    for field_name in SELECTION_FIELDS:
+        model = selection_field(field_name).related_model
+        snippet_viewset = model.snippet_viewset
+        base = snippet_viewset.chooser_viewset_class
+        name = model.__name__
+        choose_view_class = type(
+            f'{name}SelectionChooseView',
+            (SelectionChooserMixin, base.choose_view_class),
+            {'field_name': field_name})
+        choose_results_view_class = type(
+            f'{name}SelectionChooseResultsView',
+            (SelectionChooserMixin, base.choose_results_view_class),
+            {'field_name': field_name})
+        viewset_class = type(f'{name}SelectionChooserViewSet', (base,), {
+            'preserve_url_parameters': [*base.preserve_url_parameters,
+                                        'dossier'],
+            'choose_view_class': choose_view_class,
+            'choose_results_view_class': choose_results_view_class,
+        })
+        viewsets.append(viewset_class(
+            f'dossier_selection_{field_name}', model=model,
+            url_prefix=f'dossiers/selection/{field_name}',
+            icon=snippet_viewset.icon,
+            per_page=snippet_viewset.chooser_per_page))
+    return viewsets
+
+
 class DossierEditView(CommonEditView):
     # Injected by ``DossierViewSet.get_edit_view_kwargs()``.
     convert_static_url_name = None
@@ -153,7 +346,6 @@ class DossierViewSet(PublishedViewSet):
 
     def get_conversion_view_kwargs(self):
         return {
-            'permission_policy': self.permission_policy,
             'edit_url_name': self.get_url_name('edit'),
             'index_url_name': self.get_url_name('list'),
         }
@@ -168,6 +360,8 @@ class DossierViewSet(PublishedViewSet):
     def get_urlpatterns(self):
         conversion_kwargs = self.get_conversion_view_kwargs()
         return super().get_urlpatterns() + [
+            path('selection/<int:pk>/<str:field_name>/',
+                 toggle_selection, name='selection_toggle'),
             path('convertir-statique/<int:pk>/',
                  ConvertToStaticView.as_view(**conversion_kwargs),
                  name='convert_static'),

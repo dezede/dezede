@@ -1,0 +1,62 @@
+/* Wagtail's ``.tag`` look, as a toggle: the radio hides and its label shows the state. */
+.dossier-selection-toggle {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.dossier-selection-toggle .tag {
+  cursor: pointer;
+  position: relative;
+}
+
+/* The tag icon means "tag", which these three choices are not. */
+.dossier-selection-toggle .tag::before {
+  display: none;
+}
+
+.dossier-selection-toggle input {
+  opacity: 0;
+  position: absolute;
+}
+
+.dossier-selection-toggle .tag:hover,
+.dossier-selection-toggle .tag:has(input:checked) {
+  background-color: var(--w-color-surface-button-hover);
+}
+
+.dossier-selection-toggle .tag:has(input:checked) {
+  font-weight: 700;
+}
+
+.dossier-selection-toggle .tag:has(input:focus-visible) {
+  outline: 3px solid var(--w-color-focus);
+}
+
+/* Wagtail renders the (empty) field label anyway. */
+.w-field__wrapper:has(> .w-field > .w-field__input > .dossier-selection-toggle) > .w-field__label {
+  display: none;
+}
+
+/* Flex, not inline whitespace: the gap must hold when the count text wraps. */
+.dossier-selection-summary {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  margin-block: 0.5rem 0.75rem;
+}
+
+.dossier-selection-preview {
+  display: grid;
+  gap: 0.25rem;
+  /* Same bottom space as the summary, so a filled panel ends like an empty one. */
+  margin: 0 0 0.75rem;
+  /* Sets the names under the count line. No list markers are drawn:
+     Wagtail's `form li` reset hides them. */
+  padding-inline-start: 1.5rem;
+}
+
+.dossier-selection-preview[hidden] {
+  display: none;
+}

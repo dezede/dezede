@@ -1,0 +1,17 @@
+{% load i18n %}
+{% if chooser_url %}
+  <p class="dossier-selection-summary">
+    <span data-dossier-selection-count="{{ field_name }}">{{ count_label }}</span>
+    <button type="button" class="button button-small button-secondary"
+            data-dossier-selection-open data-chooser-url="{{ chooser_url }}"
+            data-dossier="{{ dossier_pk }}">
+      {% trans "Modifier la sélection" %}
+    </button>
+  </p>
+  <ul class="dossier-selection-preview" data-dossier-selection-preview="{{ field_name }}"{% if not preview %} hidden{% endif %}>
+    {% for name in preview %}<li>{{ name }}</li>{% endfor %}
+    {% if more %}<li>…</li>{% endif %}
+  </ul>
+{% else %}
+  <p>{% trans "Enregistrez d’abord le dossier pour constituer cette sélection." %}</p>
+{% endif %}

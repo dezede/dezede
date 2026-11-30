@@ -1,0 +1,9 @@
+{% load i18n l10n %}
+<td {% if column.classname %}class="{{ column.classname }}"{% endif %}>
+  <input type="checkbox" id="dossier-selection-{{ instance.pk|unlocalize }}"
+         value="{{ instance.pk|unlocalize }}" data-dossier-selection-toggle
+         data-url="{{ toggle_url }}" data-field-name="{{ field_name }}"
+         data-error-message="{% trans 'Le changement n’a pas pu être enregistré' %}"
+         {% if checked %}checked{% endif %}
+         title="{% blocktrans trimmed with title=instance %}Sélectionner {{ title }}{% endblocktrans %}">
+</td>

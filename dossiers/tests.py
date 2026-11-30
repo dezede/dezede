@@ -5,13 +5,15 @@ from datetime import date
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import TransactionTestCase, override_settings
+from django.db.models.fields.files import FieldFile
 from django.urls import reverse
 
 from libretto.models import (
-    Etat, Evenement, Lieu, NatureDeLieu, Oeuvre, Source, TypeDeSource,
+    Etat, Evenement, GenreDOeuvre, Lieu, NatureDeLieu, Oeuvre, Source, TypeDeSource,
 )
 from .models import (
     Dossier, KIND_EVENEMENTS, KIND_OEUVRES, KIND_SOURCES, KINDS_ORDER,
+    SELECTION_FIELDS,
 )
 
 
@@ -69,6 +71,15 @@ class DossierFixtureMixin:
 
     def refreshed(self):
         return Dossier.objects.get(pk=self.dossier.pk)
+
+    def url(self, name):
+        return reverse(f'wagtailsnippets_dossiers_dossier:{name}',
+                       args=(self.dossier.pk,))
+
+    def get_edit_html(self):
+        response = self.client.get(self.url('edit'))
+        self.assertEqual(response.status_code, 200)
+        return response.content.decode()
 
 
 # The real (PostgreSQL) search backend indexes every saved object through a
@@ -361,15 +372,6 @@ class DossierWagtailConversionTestCase(DossierFixtureMixin, TransactionTestCase)
     CONVERT_LABEL = 'Convertir en dossier statique'
     REVERT_LABEL = 'Reconvertir en dossier dynamique'
 
-    def url(self, name):
-        return reverse(f'wagtailsnippets_dossiers_dossier:{name}',
-                       args=(self.dossier.pk,))
-
-    def get_edit_html(self):
-        response = self.client.get(self.url('edit'))
-        self.assertEqual(response.status_code, 200)
-        return response.content.decode()
-
     # -- Header buttons -------------------------------------------------------
 
     def test_buttons_reflect_the_current_state(self):
@@ -454,3 +456,197 @@ class DossierWagtailConversionTestCase(DossierFixtureMixin, TransactionTestCase)
         self.assertEqual(self.client.post(self.url('convert_static')).status_code,
                          404)
         self.assertTrue(self.refreshed().evenements.count() == 0)
+
+
+@override_settings(WAGTAILSEARCH_BACKENDS={
+    'default': {
+        'BACKEND': 'wagtail.search.backends.database.fallback',
+    },
+})
+class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
+    """The selections of a dossier, edited in the chooser modal."""
+
+    CHOOSER_URL = '/wagtail-admin/dossiers/selection/oeuvres/'
+
+    def toggle_url(self, field_name=KIND_OEUVRES):
+        return reverse('wagtailsnippets_dossiers_dossier:selection_toggle',
+                       args=(self.dossier.pk, field_name))
+
+    def get_chooser_html(self, **params):
+        response = self.client.get(self.CHOOSER_URL,
+                                   {'dossier': self.dossier.pk, **params})
+        self.assertEqual(response.status_code, 200)
+        return json.loads(response.content)['html']
+
+    def checked_pks(self, html):
+        return {int(pk) for pk in re.findall(
+            r'<input type="checkbox" id="dossier-selection-(\d+)"[^>]*checked',
+            html.replace('\n', ' '))}
+
+    def test_edit_page_opens_the_chooser_instead_of_editing_inline(self):
+        self.dossier.oeuvres.add(self.oeuvre, self.oeuvre_hors_criteres)
+        response = self.client.get(self.url('edit'))
+        self.assertEqual(response.context['form'].formsets.keys()
+                         - {'dossieruser_set'}, set())
+        self.assertContains(response, f'data-chooser-url="{self.CHOOSER_URL}"')
+        self.assertContains(response, '2 éléments sélectionnés.')
+
+    def test_saving_the_dossier_keeps_the_selection(self):
+        self.dossier.oeuvres.add(self.oeuvre)
+        form = self.client.get(self.url('edit')).context['form']
+        data = {name: value for name, value in form.initial.items()
+                if value is not None
+                and not isinstance(value, (list, FieldFile))}
+        data['types_de_donnees'] = form.initial['types_de_donnees']
+        data['titre'] = 'Renommé'
+        # The only formset left: the dossier has no row in it.
+        formset = form.formsets['dossieruser_set']
+        self.assertEqual(len(formset.forms), 0)
+        data.update({'dossieruser_set-TOTAL_FORMS': 0,
+                     'dossieruser_set-INITIAL_FORMS': 0,
+                     'dossieruser_set-MIN_NUM_FORMS': 0,
+                     'dossieruser_set-MAX_NUM_FORMS': 1000})
+        response = self.client.post(self.url('edit'), data)
+        self.assertEqual(response.status_code, 302)
+        dossier = self.refreshed()
+        self.assertEqual(dossier.titre, 'Renommé')
+        self.assertQuerySetEqual(dossier.oeuvres.all(), [self.oeuvre])
+
+    def test_chooser_ticks_and_filters_on_the_selection(self):
+        self.dossier.oeuvres.add(self.oeuvre)
+        html = self.get_chooser_html()
+        self.assertIn('Carmen', html)
+        self.assertNotIn('Ailleurs', html)
+        self.assertEqual(self.checked_pks(html), {self.oeuvre.pk})
+        # Without a parameter the toggle for the selection is the active one.
+        self.assertRegex(html, r'name="selection" value="in"[^>]*\schecked')
+        self.assertNotRegex(html, r'name="selection" value="(out|all)"[^>]*\schecked')
+
+        html = self.get_chooser_html(selection='out')
+        self.assertNotIn('Carmen', html)
+        self.assertIn('Ailleurs', html)
+        self.assertEqual(self.checked_pks(html), set())
+
+        html = self.get_chooser_html(selection='all')
+        self.assertIn('Carmen', html)
+        self.assertIn('Ailleurs', html)
+        self.assertEqual(self.checked_pks(html), {self.oeuvre.pk})
+        # The dossier is carried by the search form, hence by its reloads.
+        self.assertIn(f'name="dossier" value="{self.dossier.pk}"', html)
+        self.assertEqual(self.client.get(self.CHOOSER_URL).status_code, 404)
+
+    def test_each_tick_is_saved_at_once(self):
+        url = self.toggle_url()
+        response = self.client.post(url, {'target': self.oeuvre.pk,
+                                          'checked': '1'})
+        self.assertEqual(response.json(), {
+            'count_label': '1 élément sélectionné.', 'preview': ['Carmen'],
+            'more': False})
+        # Ticking it twice keeps a single row.
+        self.client.post(url, {'target': self.oeuvre.pk, 'checked': '1'})
+        self.assertQuerySetEqual(self.refreshed().oeuvres.all(), [self.oeuvre])
+
+        response = self.client.post(url, {'target': self.oeuvre.pk,
+                                          'checked': '0'})
+        self.assertEqual(response.json(), {
+            'count_label': '0 éléments sélectionnés.', 'preview': [],
+            'more': False})
+        self.assertFalse(self.refreshed().oeuvres.exists())
+
+        self.assertEqual(self.client.post(
+            url, {'target': 'x', 'checked': '1'}).status_code, 400)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.post(
+            self.toggle_url('photos'),
+            {'target': self.oeuvre.pk, 'checked': '1'}).status_code, 404)
+
+    def test_sources_filter_is_edited_in_the_chooser(self):
+        filtre_url = '/wagtail-admin/dossiers/selection/filtre_sources/'
+        self.dossier.filtre_sources.add(self.source)
+        self.dossier.sources.add(self.source)
+        response = self.client.get(self.url('edit'))
+        self.assertContains(response, f'data-chooser-url="{filtre_url}"')
+        self.assertContains(response, '1 élément sélectionné.')
+
+        response = self.client.get(filtre_url, {'dossier': self.dossier.pk})
+        self.assertEqual(response.status_code, 200)
+
+        other = Source.objects.exclude(pk=self.source.pk).get()
+        url = self.toggle_url('filtre_sources')
+        response = self.client.post(url, {'target': other.pk, 'checked': '1'})
+        self.assertEqual(response.json()['count_label'],
+                         '2 éléments sélectionnés.')
+        self.assertEqual(self.dossier.dossierfiltresource_set.filter(
+            source=other).count(), 1)
+        response = self.client.post(url, {'target': other.pk, 'checked': '0'})
+        self.assertEqual(response.json()['count_label'],
+                         '1 élément sélectionné.')
+        self.assertQuerySetEqual(self.refreshed().filtre_sources.all(),
+                                 [self.source])
+        # The manual selection of sources is a different field.
+        self.assertQuerySetEqual(self.refreshed().sources.all(), [self.source])
+
+    def test_every_selection_chooser_opens(self):
+        for field_name in SELECTION_FIELDS:
+            with self.subTest(field_name=field_name):
+                response = self.client.get(
+                    f'/wagtail-admin/dossiers/selection/{field_name}/',
+                    {'dossier': self.dossier.pk})
+                self.assertEqual(response.status_code, 200)
+
+    def test_tree_filter_is_toggled_and_previewed(self):
+        url = self.toggle_url('lieux')
+        other = Lieu.objects.get(slug='paris')
+        self.dossier.lieux.clear()
+        response = self.client.post(url, {'target': self.lieu.pk,
+                                          'checked': '1'})
+        self.assertEqual(response.json(), {
+            'count_label': '1 élément sélectionné.', 'preview': ['Rouen'],
+            'more': False})
+        self.assertEqual(self.dossier.dossierlieu_set.filter(
+            lieu=self.lieu).count(), 1)
+        response = self.client.post(url, {'target': other.pk, 'checked': '1'})
+        self.assertEqual(response.json()['count_label'],
+                         '2 éléments sélectionnés.')
+        response = self.client.post(url, {'target': self.lieu.pk,
+                                          'checked': '0'})
+        self.assertEqual(response.json(), {
+            'count_label': '1 élément sélectionné.', 'preview': ['Paris'],
+            'more': False})
+        self.assertFalse(self.dossier.dossierlieu_set.filter(
+            lieu=self.lieu).exists())
+        response = self.client.post(url, {'target': other.pk, 'checked': '0'})
+        self.assertEqual(response.json()['preview'], [])
+
+    def test_panel_previews_the_first_five_names(self):
+        html = self.get_edit_html()
+        self.assertRegex(html, r'data-dossier-selection-preview="lieux"[^>]*>'
+                               r'\s*<li>Rouen</li>\s*</ul>')
+        # Nothing to list: the container stays, hidden, for the script.
+        self.assertRegex(html, r'data-dossier-selection-preview="saisons" '
+                               r'hidden>\s*</ul>')
+
+        for i in range(6):
+            self.dossier.genres.add(GenreDOeuvre.objects.create(
+                nom=f'Genre {i}', slug=f'genre-{i}'))
+        html = self.get_edit_html()
+        self.assertRegex(html, r'data-dossier-selection-preview="genres">'
+                               r'(\s*<li>Genre \d</li>){5}\s*<li>…</li>')
+        self.assertEqual(html.count('Genre 5'), 0)
+
+    def test_selection_chooser_is_scoped_to_the_owner(self):
+        User = get_user_model()
+        other = User.objects.create_user('autre', 'autre@b.com', 'pw',
+                                         is_staff=True)
+        other.user_permissions.add(
+            Permission.objects.get(content_type__app_label='wagtailadmin',
+                                   codename='access_admin'),
+            Permission.objects.get(content_type__app_label='dossiers',
+                                   codename='change_dossier'))
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(
+            self.CHOOSER_URL, {'dossier': self.dossier.pk}).status_code, 404)
+        self.assertEqual(self.client.post(
+            self.toggle_url(), {'target': self.oeuvre.pk,
+                                'checked': '1'}).status_code, 404)
+        self.assertFalse(self.refreshed().oeuvres.exists())

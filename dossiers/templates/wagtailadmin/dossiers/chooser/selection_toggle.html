@@ -1,0 +1,12 @@
+{# Radios rather than links so the search form submits the value like any filter. #}
+<fieldset class="dossier-selection-toggle taglist w-label-3">
+  <legend class="w-sr-only">{{ widget.legend }}</legend>
+  {% for group, options, index in widget.optgroups %}
+    {% for option in options %}
+      <label class="tag">
+        <input type="radio" name="{{ widget.name }}" value="{{ option.value }}"{% include "django/forms/widgets/attrs.html" with widget=option %}>
+        {{ option.label }}
+      </label>
+    {% endfor %}
+  {% endfor %}
+</fieldset>
