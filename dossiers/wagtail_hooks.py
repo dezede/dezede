@@ -12,7 +12,9 @@ from wagtail.snippets.models import register_snippet
 from wagtail.snippets.views.snippets import SnippetViewSetGroup
 
 from common.utils.text import capfirst
-from libretto.wagtail_hooks import CommonEditView, CommonViewSet, scope_to_owner
+from libretto.wagtail_hooks import (
+    CommonEditView, PublishedViewSet, scope_to_owner,
+)
 
 from .forms import DossierWagtailForm
 from .models import CategorieDeDossiers, Dossier
@@ -137,19 +139,17 @@ class DossierEditView(CommonEditView):
         return sorted(buttons)
 
 
-class CategorieDeDossiersViewSet(CommonViewSet):
+class CategorieDeDossiersViewSet(PublishedViewSet):
     model = CategorieDeDossiers
     icon = 'folder-open'
-    list_display = ['nom', 'position', 'etat', *CommonViewSet.list_display]
-    filterset_fields = ['etat', *CommonViewSet.filterset_fields]
+    list_display = ['nom', 'position', *PublishedViewSet.list_display]
 
 
-class DossierViewSet(CommonViewSet):
+class DossierViewSet(PublishedViewSet):
     model = Dossier
     icon = 'folder-open'
     edit_view_class = DossierEditView
-    list_display = ['__str__', 'categorie', 'etat', *CommonViewSet.list_display]
-    filterset_fields = ['etat', *CommonViewSet.filterset_fields]
+    list_display = ['__str__', 'categorie', *PublishedViewSet.list_display]
 
     def get_conversion_view_kwargs(self):
         return {

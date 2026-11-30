@@ -302,6 +302,8 @@ class CommonViewSet(SnippetViewSet):
     delete_view_class = CommonDeleteView
     list_display = ['owner']
     filterset_fields = ['owner']
+    # Subclasses set it; the chooser lists pass it to `select_related`.
+    chooser_select_related = []
 
     @property
     def revisions_revert_view_class(self):
@@ -326,32 +328,38 @@ class CommonViewSet(SnippetViewSet):
     def get_chooser_extra_columns(self):
         return []
 
+    def get_chooser_publication_columns(self):
+        return []
+
     def get_chooser_columns(self, original_columns: List[BaseColumn]):
         return [
             Column('id', 'ID'),
             *original_columns,
             *self.get_chooser_extra_columns(),
-            Column('etat', label=_('État'), accessor='etat.nom'),
-            BooleanColumn(
-                'publie', label=_('Publié'), accessor='etat.public'),
+            *self.get_chooser_publication_columns(),
             Column('link', label=_('Lien')),
         ]
 
     @property
     def chooser_viewset_class(self):
         get_columns = self.get_chooser_columns
+        select_related = self.chooser_select_related
 
-        class WithEtat:
+        class WithRelated:
             def get_object_list(self):
-                return super().get_object_list().select_related('etat')
+                objects = super().get_object_list()
+                # With no argument, select_related() would follow every foreign key.
+                if select_related:
+                    objects = objects.select_related(*select_related)
+                return objects
 
-        class CustomChooseView(WithEtat, SnippetChooserViewSet.choose_view_class):
+        class CustomChooseView(WithRelated, SnippetChooserViewSet.choose_view_class):
             @property
             def columns(self):
                 return get_columns([self.title_column])
 
 
-        class CustomChooseResultsView(WithEtat, SnippetChooserViewSet.choose_results_view_class):
+        class CustomChooseResultsView(WithRelated, SnippetChooserViewSet.choose_results_view_class):
             @property
             def columns(self):
                 return get_columns([self.title_column])
@@ -369,9 +377,21 @@ class CommonViewSet(SnippetViewSet):
         return viewset
 
 
-class AutoriteViewSet(CommonViewSet):
-    list_display = ['link', 'etat', *CommonViewSet.list_display]
+class PublishedViewSet(CommonViewSet):
+    list_display = ['etat', *CommonViewSet.list_display]
     filterset_fields = ['etat', *CommonViewSet.filterset_fields]
+    chooser_select_related = ['etat']
+
+    def get_chooser_publication_columns(self):
+        return [
+            Column('etat', label=_('État'), accessor='etat.nom'),
+            BooleanColumn(
+                'publie', label=_('Publié'), accessor='etat.public'),
+        ]
+
+
+class AutoriteViewSet(PublishedViewSet):
+    list_display = ['link', *PublishedViewSet.list_display]
 
 
 class EvenementViewSet(AutoriteViewSet):

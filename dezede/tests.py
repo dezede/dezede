@@ -111,6 +111,12 @@ class DiapositiveViewSetTestCase(TestCase):
         self.assertContains(response, 'Titre test')
         self.assertContains(response, str(self.individu))
 
+    def testTheListShowsTheEtatColumn(self):
+        self._diapositive()
+        response = self.client.get(
+            reverse('wagtailsnippets_dezede_diapositive:list'))
+        self.assertContains(response, '?ordering=etat')
+
     def testTheEditPageOpens(self):
         diapositive = self._diapositive()
         response = self.client.get(reverse(

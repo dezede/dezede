@@ -12,7 +12,7 @@ from wagtail.snippets.models import register_snippet
 from wagtail.snippets.wagtail_hooks import SnippetsMenuItem
 
 from dezede.utils import richtext_to_text
-from libretto.wagtail_hooks import CommonViewSet
+from libretto.wagtail_hooks import PublishedViewSet
 
 from .models import Diapositive
 
@@ -144,14 +144,14 @@ def hide_snippets_menu_item(request, menu_items):
 
 
 @register_snippet
-class DiapositiveViewSet(CommonViewSet):
+class DiapositiveViewSet(PublishedViewSet):
     model = Diapositive
     icon = 'image'
     menu_label = _('Diapositives')
     add_to_admin_menu = True
     list_display = [
         'content_object', 'title', 'subtitle', 'thumbnail', 'position',
-        *CommonViewSet.list_display,
+        *PublishedViewSet.list_display,
     ]
 
     def get_queryset(self, request):
