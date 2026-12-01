@@ -43,6 +43,13 @@
         if (!response.ok) {
           throw new Error(data.error || response.statusText);
         }
+        // The response is the whole panel, container included, hence
+        // outerHTML. Safe as HTML: the server rendered it from an
+        // autoescaped template.
+        document.querySelectorAll('[data-dossier-selection-totals]').forEach(
+          function (element) {
+            element.outerHTML = data.totals_html;
+          });
         var field = box.dataset.fieldName;
         document.querySelectorAll(
           '[data-dossier-selection-count="' + field + '"]'

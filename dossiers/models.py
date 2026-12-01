@@ -30,7 +30,7 @@ from libretto.models.base import PublishedModel, PublishedManager, \
 from typography.models import TypographicModel
 from common.utils.html import href
 
-from .panels import LargeSelectionPanel
+from .panels import LargeSelectionPanel, SelectionTotalsPanel
 
 
 KIND_EVENEMENTS = 'evenements'
@@ -50,6 +50,23 @@ KINDS_ORDER = (KIND_EVENEMENTS, KIND_OEUVRES, KIND_SOURCES)
 SELECTION_FIELDS = (
     *KINDS_ORDER, 'lieux', 'individus', 'ensembles', 'filtre_oeuvres',
     'filtre_sources', 'genres', 'types_de_sources', 'saisons')
+
+# The kinds that read each dynamic criterion, in panel order. A kind with none
+# of its criteria set gets the default selection. Keep it in step with the
+# ``Dossier._get_*_queryset`` builders.
+KINDS_BY_CRITERION = {
+    'debut': KINDS_ORDER,
+    'fin': KINDS_ORDER,
+    'circonstance': (KIND_EVENEMENTS,),
+    'saisons': (KIND_EVENEMENTS,),
+    'lieux': KINDS_ORDER,
+    'individus': KINDS_ORDER,
+    'ensembles': KINDS_ORDER,
+    'filtre_oeuvres': KINDS_ORDER,
+    'filtre_sources': KINDS_ORDER,
+    'genres': (KIND_OEUVRES,),
+    'types_de_sources': (KIND_SOURCES,),
+}
 
 
 def kind_rules(*kinds):
@@ -265,6 +282,8 @@ class Dossier(Indexed, ClusterableModel, TreeModelMixin, PublishedModel):
                             attrs=kind_rules(KIND_OEUVRES)),
         LargeSelectionPanel(KIND_SOURCES, heading=_('Sélection manuelle des sources'),
                             attrs=kind_rules(KIND_SOURCES)),
+        SelectionTotalsPanel(
+            heading=_('Total'), attrs=kind_rules(*KINDS_ORDER)),
     ]
 
     class Meta(PublishedModel.Meta):
@@ -419,6 +438,53 @@ class Dossier(Indexed, ClusterableModel, TreeModelMixin, PublishedModel):
         its dynamic criteria again."""
         for kind in self.active_kinds:
             getattr(self, kind).clear()
+
+    def manual_kinds(self):
+        """The active kinds whose manual selection is not empty."""
+        if not self.pk:
+            return []
+        return [kind for kind in self.active_kinds
+                if getattr(self, kind).exists()]
+
+    def kinds_with_criteria(self):
+        """The active kinds that at least one set dynamic criterion applies
+        to. A kind outside this set gets the default selection.
+
+        A criterion is skipped once every kind it applies to is known, so a
+        many-to-many criterion costs at most one ``exists`` query."""
+        found = set()
+        for criterion, kinds in KINDS_BY_CRITERION.items():
+            kinds = [kind for kind in kinds if self.has_kind(kind)]
+            if all(kind in found for kind in kinds):
+                continue
+            if criterion in ('debut', 'fin', 'circonstance'):
+                is_set = bool(getattr(self, criterion))
+            else:
+                is_set = getattr(self, criterion).exists()
+            if is_set:
+                found.update(kinds)
+        return found
+
+    def selection_totals(self):
+        """What the dossier presents, for the admin: per active kind its
+        object count and its mode: ``manual``, ``dynamic`` (at least one
+        criterion applies to the kind) or ``default`` (the dynamic selection
+        without any criterion for the kind).
+
+        An empty list for an unsaved dossier. A dynamic count can be a heavy query,
+        so each kind is counted once per call."""
+        if not self.pk:
+            return []
+        labels = dict(KIND_CHOICES)
+        manual_kinds = self.manual_kinds()
+        with_criteria = self.kinds_with_criteria()
+        rows = [{'kind': kind, 'label': labels[kind],
+                 'count': self.get_count(kind),
+                 'mode': ('manual' if kind in manual_kinds
+                          else 'dynamic' if kind in with_criteria
+                          else 'default')}
+                for kind in self.active_kinds]
+        return rows
 
     @staticmethod
     def _descendants_pks(manager, model):

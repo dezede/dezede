@@ -60,3 +60,8 @@
 .dossier-selection-preview[hidden] {
   display: none;
 }
+
+.dossier-selection-totals {
+  margin: 0 0 0.5rem;
+  padding-inline-start: 1.25rem;
+}

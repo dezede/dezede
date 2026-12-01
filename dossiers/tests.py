@@ -336,8 +336,9 @@ class DossierWagtailPanelsTestCase(TransactionTestCase):
     def test_each_kind_reveals_its_own_panels(self):
         html = self.get_edit_html()
         expected = {
-            # « Sélection dynamique » as a whole: any kind ticked.
-            self.rules(*KINDS_ORDER): 1,
+            # « Sélection dynamique » as a whole and « Total »: any kind
+            # ticked.
+            self.rules(*KINDS_ORDER): 2,
             # circonstance, saisons, sélection manuelle.
             self.rules(KIND_EVENEMENTS): 3,
             # genres, sélection manuelle.
@@ -369,34 +370,39 @@ class DossierWagtailConversionTestCase(DossierFixtureMixin, TransactionTestCase)
     """« Convertir en dossier statique » and its reverse, in the Wagtail admin:
     header buttons, confirmation pages and permissions."""
 
-    CONVERT_LABEL = 'Convertir en dossier statique'
-    REVERT_LABEL = 'Reconvertir en dossier dynamique'
+    # The help text of the « Total » panel quotes both labels, so the buttons
+    # are told apart by their URL.
+    def convert_url(self):
+        return self.url('convert_static')
+
+    def revert_url(self):
+        return self.url('convert_dynamic')
 
     # -- Header buttons -------------------------------------------------------
 
     def test_buttons_reflect_the_current_state(self):
         # Purely dynamic: only the freezing action is offered.
         html = self.get_edit_html()
-        self.assertIn(self.CONVERT_LABEL, html)
-        self.assertNotIn(self.REVERT_LABEL, html)
+        self.assertIn(self.convert_url(), html)
+        self.assertNotIn(self.revert_url(), html)
 
         # Fully static: only the way back is offered.
         self.refreshed().convert_to_static()
         html = self.get_edit_html()
-        self.assertNotIn(self.CONVERT_LABEL, html)
-        self.assertIn(self.REVERT_LABEL, html)
+        self.assertNotIn(self.convert_url(), html)
+        self.assertIn(self.revert_url(), html)
 
         # Partially static: both, since each kind is frozen independently.
         self.refreshed().oeuvres.clear()
         html = self.get_edit_html()
-        self.assertIn(self.CONVERT_LABEL, html)
-        self.assertIn(self.REVERT_LABEL, html)
+        self.assertIn(self.convert_url(), html)
+        self.assertIn(self.revert_url(), html)
 
     def test_no_buttons_without_a_kind_of_data(self):
         Dossier.objects.filter(pk=self.dossier.pk).update(types_de_donnees=[])
         html = self.get_edit_html()
-        self.assertNotIn(self.CONVERT_LABEL, html)
-        self.assertNotIn(self.REVERT_LABEL, html)
+        self.assertNotIn(self.convert_url(), html)
+        self.assertNotIn(self.revert_url(), html)
         # And the URLs are not reachable either.
         self.assertEqual(self.client.get(self.url('convert_static')).status_code,
                          404)
@@ -483,6 +489,100 @@ class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
             r'<input type="checkbox" id="dossier-selection-(\d+)"[^>]*checked',
             html.replace('\n', ' '))}
 
+    @staticmethod
+    def readable(html):
+        # The non-breaking space before the colon reads as a plain space.
+        return re.sub(r'\s+', ' ', html.replace('&nbsp;', ' ')).strip()
+
+    def without_totals(self, response):
+        # The totals have their own tests.
+        data = response.json()
+        self.assertIn('totals_html', data)
+        del data['totals_html']
+        return data
+
+    def totals_html(self, html):
+        match = re.search(
+            r'<ul class="dossier-selection-totals">(.*?)</ul>', html, re.S)
+        self.assertIsNotNone(match)
+        return self.readable(match.group(1))
+
+    def test_totals_for_dynamic_and_manual_kinds(self):
+        rows = self.refreshed().selection_totals()
+        self.assertEqual(
+            [(row['kind'], row['count'], row['mode']) for row in rows],
+            [(KIND_EVENEMENTS, 1, 'dynamic'), (KIND_OEUVRES, 1, 'dynamic'),
+             (KIND_SOURCES, 1, 'dynamic')])
+        self.dossier.oeuvres.add(self.oeuvre, self.oeuvre_hors_criteres)
+        rows = self.refreshed().selection_totals()
+        self.assertEqual(rows[1]['count'], 2)
+        self.assertEqual(rows[1]['mode'], 'manual')
+        self.assertEqual(rows[0]['mode'], 'dynamic')
+
+    def clear_criteria(self):
+        Dossier.objects.filter(pk=self.dossier.pk).update(debut=None, fin=None)
+        self.dossier.lieux.clear()
+
+    def test_totals_default_mode_without_criteria(self):
+        self.clear_criteria()
+        text = self.totals_html(self.get_edit_html())
+        self.assertIn('Événements : 0 (sélection par défaut, sans critère)',
+                      text)
+        self.assertIn('Œuvres : 2 (sélection par défaut, sans critère)', text)
+        self.assertIn('Sources : 0 (sélection par défaut, sans critère)', text)
+        self.assertNotIn('(sélection dynamique)', text)
+
+    def test_totals_criterion_switches_applicable_kinds_only(self):
+        self.clear_criteria()
+        # Applies to événements only.
+        Dossier.objects.filter(pk=self.dossier.pk).update(circonstance='gala')
+        text = self.totals_html(self.get_edit_html())
+        self.assertIn('Événements : 0 (sélection dynamique)', text)
+        self.assertIn('Œuvres : 2 (sélection par défaut, sans critère)', text)
+        self.assertIn('Sources : 0 (sélection par défaut, sans critère)', text)
+        # Applies to every kind.
+        self.dossier.lieux.add(self.lieu)
+        text = self.totals_html(self.get_edit_html())
+        self.assertEqual(text.count('(sélection dynamique)'), 3)
+
+    def test_totals_manual_mode_wins_over_default(self):
+        self.clear_criteria()
+        self.dossier.oeuvres.add(self.oeuvre)
+        rows = self.refreshed().selection_totals()
+        self.assertEqual([row['mode'] for row in rows],
+                         ['default', 'manual', 'default'])
+
+    def test_totals_without_kind_or_pk(self):
+        self.assertEqual(Dossier().selection_totals(), [])
+        Dossier.objects.filter(pk=self.dossier.pk).update(types_de_donnees=[])
+        self.assertEqual(self.refreshed().selection_totals(), [])
+        self.assertNotIn('(sélection dynamique)', self.get_edit_html())
+
+    def test_edit_page_shows_the_totals(self):
+        self.dossier.oeuvres.add(self.oeuvre)
+        html = self.get_edit_html()
+        text = self.totals_html(html)
+        self.assertIn('Événements : 1 (sélection dynamique)', text)
+        self.assertIn('Œuvres : 1 (sélection manuelle)', text)
+        self.assertIn('Sources : 1 (sélection dynamique)', text)
+        # After the manual selections, the last panel of the form.
+        self.assertLess(
+            html.rindex('data-dossier-selection-count="sources"'),
+            html.index('data-dossier-selection-totals'))
+
+    def test_toggle_returns_updated_totals(self):
+        before = self.client.post(self.toggle_url('lieux'), {
+            'target': self.lieu.pk, 'checked': '0'}).json()['totals_html']
+        before = self.readable(before)
+        # Without a place criterion, every object in the dates matches.
+        self.assertIn('Œuvres : 2 (sélection dynamique)', before)
+        after = self.client.post(self.toggle_url(), {
+            'target': self.oeuvre.pk, 'checked': '1'}).json()['totals_html']
+        after = self.readable(after)
+        self.assertIn('Œuvres : 1 (sélection manuelle)', after)
+        self.assertIn('data-dossier-selection-totals', after)
+        self.assertIn('help-block', after)
+
     def test_edit_page_opens_the_chooser_instead_of_editing_inline(self):
         self.dossier.oeuvres.add(self.oeuvre, self.oeuvre_hors_criteres)
         response = self.client.get(self.url('edit'))
@@ -490,6 +590,26 @@ class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
                          - {'dossieruser_set'}, set())
         self.assertContains(response, f'data-chooser-url="{self.CHOOSER_URL}"')
         self.assertContains(response, '2 éléments sélectionnés.')
+
+    def test_totals_panel_explains_which_selection_wins(self):
+        html = self.get_edit_html()
+        totals = html[html.index('data-dossier-selection-totals'):]
+        sentences = [
+            'Pour chaque type de données, une sélection manuelle non vide '
+            'remplace la sélection dynamique.',
+            'Le bouton « Convertir en dossier statique » du menu Actions '
+            'copie la sélection dynamique actuelle dans les sélections '
+            'manuelles.',
+            'Le bouton « Reconvertir en dossier dynamique » du même menu '
+            'vide toutes les sélections manuelles.',
+            'On peut aussi cocher ou décocher des éléments un par un.',
+        ]
+        # Own paragraph each, in one help block.
+        self.assertEqual(totals.count('help-block'), 1)
+        for sentence in sentences:
+            self.assertIn(f'<p>{sentence}</p>', totals.replace('&nbsp;', ' '))
+        positions = [totals.index(sentence) for sentence in sentences]
+        self.assertEqual(positions, sorted(positions))
 
     def test_saving_the_dossier_keeps_the_selection(self):
         self.dossier.oeuvres.add(self.oeuvre)
@@ -539,7 +659,7 @@ class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
         url = self.toggle_url()
         response = self.client.post(url, {'target': self.oeuvre.pk,
                                           'checked': '1'})
-        self.assertEqual(response.json(), {
+        self.assertEqual(self.without_totals(response), {
             'count_label': '1 élément sélectionné.', 'preview': ['Carmen'],
             'more': False})
         # Ticking it twice keeps a single row.
@@ -548,7 +668,7 @@ class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
 
         response = self.client.post(url, {'target': self.oeuvre.pk,
                                           'checked': '0'})
-        self.assertEqual(response.json(), {
+        self.assertEqual(self.without_totals(response), {
             'count_label': '0 éléments sélectionnés.', 'preview': [],
             'more': False})
         self.assertFalse(self.refreshed().oeuvres.exists())
@@ -600,7 +720,7 @@ class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
         self.dossier.lieux.clear()
         response = self.client.post(url, {'target': self.lieu.pk,
                                           'checked': '1'})
-        self.assertEqual(response.json(), {
+        self.assertEqual(self.without_totals(response), {
             'count_label': '1 élément sélectionné.', 'preview': ['Rouen'],
             'more': False})
         self.assertEqual(self.dossier.dossierlieu_set.filter(
@@ -610,7 +730,7 @@ class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
                          '2 éléments sélectionnés.')
         response = self.client.post(url, {'target': self.lieu.pk,
                                           'checked': '0'})
-        self.assertEqual(response.json(), {
+        self.assertEqual(self.without_totals(response), {
             'count_label': '1 élément sélectionné.', 'preview': ['Paris'],
             'more': False})
         self.assertFalse(self.dossier.dossierlieu_set.filter(

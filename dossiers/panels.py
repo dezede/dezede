@@ -1,5 +1,7 @@
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.formats import number_format
+from django.utils.text import capfirst
 from django.utils.translation import ngettext
 from wagtail.admin.panels import Panel
 
@@ -21,6 +23,32 @@ def selection_preview(dossier, field_name):
     objects = list(getattr(dossier, field_name).all()[:PREVIEW_SIZE + 1])
     names = [str(obj) for obj in objects[:PREVIEW_SIZE]]
     return names, len(objects) > PREVIEW_SIZE
+
+
+def render_selection_totals(dossier):
+    """The whole « Total » panel: the container, the lines and the help. The
+    edit page and the toggle response both use it, so the numbers and wording
+    are never written twice."""
+    return render_to_string('wagtailadmin/dossiers/panels/selection_totals.html', {
+        'rows': [{**row, 'label': capfirst(row['label']),
+                  'count': number_format(row['count'], force_grouping=True)}
+                 for row in dossier.selection_totals()],
+    })
+
+
+class SelectionTotalsPanel(Panel):
+    """How many objects the dossier presents per kind. The script swaps the
+    whole output after each tick.
+
+    Shows no lines for an unsaved dossier. Without an active kind,
+    ``kind_rules`` on the panel keeps it hidden."""
+
+    class BoundPanel(Panel.BoundPanel):
+        # The shared template is the whole output, so no panel template wraps it.
+        def render_html(self, parent_context=None):
+            if self.instance is None:
+                return ''
+            return render_selection_totals(self.instance)
 
 
 class LargeSelectionPanel(Panel):

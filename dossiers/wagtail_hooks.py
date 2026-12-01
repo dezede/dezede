@@ -21,7 +21,9 @@ from libretto.wagtail_hooks import (
 
 from .forms import DossierWagtailForm
 from .models import CategorieDeDossiers, Dossier, SELECTION_FIELDS
-from .panels import selection_count_label, selection_preview
+from .panels import (
+    render_selection_totals, selection_count_label, selection_preview,
+)
 
 
 # ``DossierWagtailForm`` redeclares ``types_de_donnees`` (a postgres ``ArrayField``
@@ -273,6 +275,7 @@ def toggle_selection(request, pk, field_name):
         'count_label': selection_count_label(rows.count()),
         'preview': preview,
         'more': more,
+        'totals_html': render_selection_totals(dossier),
     })
 
 
