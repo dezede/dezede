@@ -9,6 +9,7 @@ from django.contrib.admin.widgets import ForeignKeyRawIdWidget
 from django.contrib.admin import SimpleListFilter
 from django.contrib.gis.admin import OSMGeoAdmin
 from django.core.exceptions import ValidationError
+from psycopg.errors import UniqueViolation
 from django.db import IntegrityError, transaction
 from django.db.models import Q, TextField, ForeignKey
 from django.forms.models import modelformset_factory
@@ -519,10 +520,12 @@ class CommonAdmin(CustomBaseModelAdmin, ModelAdmin):
             try:
                 with transaction.atomic():
                     instance.save()
-            except IntegrityError:
+            except IntegrityError as e:
                 # A concurrent request (e.g. a double submit) may have
                 # inserted the same row after validation: ignore duplicates.
-                instance.pk = None
+                # Any other integrity error is a real problem.
+                if not isinstance(e.__cause__, UniqueViolation):
+                    raise
                 try:
                     instance.validate_unique()
                 except ValidationError:
