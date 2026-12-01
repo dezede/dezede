@@ -13,7 +13,7 @@ from image_cropping import ImageRatioField
 from wagtail.admin.panels import FieldPanel, FieldRowPanel, MultiFieldPanel
 from wagtail.search.index import AutocompleteField, Indexed, SearchField
 from accounts.models import _get_valid_modelnames_func
-from libretto.models.base import PublishedModel
+from libretto.models.base import PublishedModel, RevisionModel
 from .constants import LINKABLE_MODELS
 
 
@@ -24,7 +24,7 @@ def get_default_position():
     return max_pos + 1
 
 
-class Diapositive(Indexed, PublishedModel):
+class Diapositive(Indexed, RevisionModel, PublishedModel):
     # TODO: Pouvoir paramétrer :
     #       couleur de fond, placement vertical, largeur du texte.
     # TODO: Ajuster automatiquement h1, h2, h3, ou h4 en fonction

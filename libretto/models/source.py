@@ -30,7 +30,7 @@ from libretto.panels import ChildrenLinksPanel
 from .base import (
     CommonModel, AutoriteModel, LOWER_MSG, PLURAL_MSG, calc_pluriel,
     SlugModel, PublishedManager, PublishedQuerySet, SpaceTimeFields,
-    NumberCharField,
+    NumberCharField, RevisionModel,
 )
 
 from common.utils.base import OrderedDefaultDict
@@ -47,7 +47,7 @@ __all__ = (
 )
 
 
-class TypeDeSource(Indexed, CommonModel, SlugModel):
+class TypeDeSource(Indexed, RevisionModel, CommonModel, SlugModel):
     nom = CharField(_('nom'), max_length=200, help_text=LOWER_MSG, unique=True,
                     db_index=True)
     nom_pluriel = CharField(_('nom (au pluriel)'), max_length=230, blank=True,

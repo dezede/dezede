@@ -21,7 +21,7 @@ from .base import (
     CommonModel, AutoriteModel, LOWER_MSG, PLURAL_MSG, PublishedManager,
     DATE_MSG, calc_pluriel, SlugModel, UniqueSlugModel, PublishedQuerySet,
     CommonTreeQuerySet, CommonTreeManager, CommonQuerySet, CommonManager,
-    slugify_unicode)
+    slugify_unicode, RevisionModel)
 from common.utils.html import href
 from .evenement import Evenement
 from .individu import Individu
@@ -33,7 +33,7 @@ __all__ = (
 )
 
 
-class NatureDeLieu(Indexed, CommonModel, SlugModel):
+class NatureDeLieu(Indexed, RevisionModel, CommonModel, SlugModel):
     nom = CharField(_('nom'), max_length=255, help_text=LOWER_MSG, unique=True,
                     db_index=True)
     nom_pluriel = CharField(_('nom (au pluriel)'), max_length=430, blank=True,
@@ -242,7 +242,7 @@ class SaisonManager(CommonManager):
         return self.get_queryset().evenements()
 
 
-class Saison(CommonModel):
+class Saison(RevisionModel, CommonModel):
     ensemble = ForeignKey('Ensemble', related_name='saisons',
                           verbose_name=_('ensemble'), blank=True, null=True,
                           on_delete=CASCADE)

@@ -27,7 +27,7 @@ from libretto.constants import CARACTERISTIQUES_PROGRAMME_SEARCH_FIELDS, DISTRIB
 from libretto.panels import ValidatedInlinePanel
 
 from .base import (
-    CommonModel, AutoriteModel, CommonQuerySet, CommonManager,
+    CommonModel, AutoriteModel, RevisionModel, CommonQuerySet, CommonManager,
     PublishedManager, PublishedQuerySet,
     SpaceTimeFields, calc_pluriel, PLURAL_MSG)
 from common.utils.html import capfirst, href, hlp, microdata
@@ -180,7 +180,7 @@ class ElementDeDistribution(CommonModel):
         return href(self.get_change_url(), str(self), new_tab=True)
 
 
-class TypeDeCaracteristiqueDeProgramme(Indexed, CommonModel):
+class TypeDeCaracteristiqueDeProgramme(Indexed, RevisionModel, CommonModel):
     nom = CharField(_('nom'), max_length=200, help_text=ex(_('tonalité')),
                     unique=True, db_index=True)
     nom_pluriel = CharField(_('nom (au pluriel)'), max_length=230, blank=True,
@@ -237,7 +237,7 @@ class CaracteristiqueManager(CommonManager):
         return self.get_queryset().html(tags=tags, caps=caps)
 
 
-class CaracteristiqueDeProgramme(Indexed, CommonModel):
+class CaracteristiqueDeProgramme(Indexed, RevisionModel, CommonModel):
     type = ForeignKey(
         'TypeDeCaracteristiqueDeProgramme', null=True, blank=True,
         on_delete=PROTECT, related_name='caracteristiques',

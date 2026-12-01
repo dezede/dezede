@@ -19,7 +19,8 @@ from common.utils.sql import get_raw_query
 from common.utils.text import str_list
 from libretto.constants import INDIVIDU_RELATED_SEARCH_FIELDS, PROFESSION_RELATED_SEARCH_FIELDS
 from .base import (CommonModel, LOWER_MSG, PLURAL_MSG, calc_pluriel,
-                   UniqueSlugModel, AutoriteModel, ISNI_VALIDATORS, IsniModel)
+                   UniqueSlugModel, AutoriteModel, ISNI_VALIDATORS, IsniModel,
+                   RevisionModel)
 from .evenement import Evenement
 
 
@@ -257,7 +258,7 @@ class Membre(CommonModel, PeriodeDActivite):
         return self.html()
 
 
-class TypeDEnsemble(Indexed, CommonModel):
+class TypeDEnsemble(Indexed, RevisionModel, CommonModel):
     nom = CharField(_('nom'), max_length=40, help_text=LOWER_MSG)
     nom_pluriel = CharField(_('nom pluriel'), max_length=45, blank=True,
                             help_text=PLURAL_MSG)

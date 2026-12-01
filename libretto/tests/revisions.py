@@ -1,14 +1,18 @@
 from datetime import date
-from io import StringIO
+from decimal import Decimal
+from io import BytesIO, StringIO
+from tempfile import TemporaryDirectory
 
 from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import CommandError, call_command
 from django.db.models.signals import post_save
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from bs4 import BeautifulSoup
+from PIL import Image
 from wagtail.models import ModelLogEntry, Revision
 
 from ..api.rest.serializers import (
@@ -16,7 +20,10 @@ from ..api.rest.serializers import (
     SourceSerializer,
 )
 from ..models import *
-from ..models.base import AutoriteModel
+from ..models.base import AutoriteModel, RevisionModel
+from afo.models import EvenementAFO, LieuAFO
+from dezede.models import Diapositive
+from dossiers.models import CategorieDeDossiers
 
 
 __all__ = ('WagtailRevisionsTestCase',)
@@ -24,6 +31,14 @@ __all__ = ('WagtailRevisionsTestCase',)
 
 class WagtailRevisionsTestCase(TestCase):
     def setUp(self):
+        # Diapositive reads its image on save: keep the file out of the real
+        # media folder.
+        media = TemporaryDirectory()
+        self.addCleanup(media.cleanup)
+        settings = override_settings(MEDIA_ROOT=media.name)
+        settings.enable()
+        self.addCleanup(settings.disable)
+
         User = get_user_model()
         self.super = User.objects.create_superuser('super', 's@x.fr', 'pw')
 
@@ -48,6 +63,43 @@ class WagtailRevisionsTestCase(TestCase):
                 nom='Ensemble test', etat=etat,
                 type=TypeDEnsemble.objects.create(nom='orchestre')),
         }
+        evenement = self.objets[Evenement]
+        # Lookup tables and other models that have revisions without being
+        # authority records.
+        self.autres_objets = {
+            Etat: etat,
+            NatureDeLieu: self.nature,
+            Saison: Saison.objects.create(
+                lieu=lieu, debut=date(2000, 9, 1), fin=date(2001, 6, 30)),
+            TypeDEnsemble: self.objets[Ensemble].type,
+            TypeDeCaracteristiqueDeProgramme: (
+                type_caracteristique :=
+                TypeDeCaracteristiqueDeProgramme.objects.create(
+                    nom='type caractéristique test')),
+            CaracteristiqueDeProgramme: CaracteristiqueDeProgramme.objects
+            .create(type=type_caracteristique, valeur='valeur test'),
+            TypeDeSource: self.objets[Source].type,
+            TypeDeParenteDOeuvres: TypeDeParenteDOeuvres.objects.create(
+                nom='adaptation', nom_relatif='adapté'),
+            TypeDeParenteDIndividus: TypeDeParenteDIndividus.objects.create(
+                nom='mère', nom_relatif='fille'),
+            CategorieDeDossiers: CategorieDeDossiers.objects.create(
+                nom='Catégorie test', etat=etat),
+            Diapositive: Diapositive.objects.create(
+                content_type=ContentType.objects.get_for_model(Lieu),
+                related_object_id=lieu.pk, title='Diapositive test',
+                image=self._image(), opacity=Decimal('0.6'),
+                etat=etat),
+            EvenementAFO: EvenementAFO.objects.create(evenement=evenement),
+            LieuAFO: LieuAFO.objects.create(lieu=lieu),
+        }
+
+    @staticmethod
+    def _image():
+        content = BytesIO()
+        Image.new('RGB', (40, 30)).save(content, 'PNG')
+        return SimpleUploadedFile(
+            'diapositive.png', content.getvalue(), 'image/png')
 
     def testEveryAutoriteModelIsCovered(self):
         # AutoriteModel gives revisions to every subclass, so a new authority
@@ -60,10 +112,20 @@ class WagtailRevisionsTestCase(TestCase):
                         for parent in model._meta.parents)}
         self.assertEqual(set(self.objets), autorites)
 
-    def testSaveRevisionOnEveryAutoriteModel(self):
+    def testEveryRevisionModelIsCovered(self):
+        # Any model that gets RevisionModel fails here until it has a test
+        # object. Models that extend another one share its column.
+        models = {
+            model for model in apps.get_models()
+            if issubclass(model, RevisionModel)
+            and not any(issubclass(parent, RevisionModel)
+                        for parent in model._meta.parents)}
+        self.assertEqual({*self.objets, *self.autres_objets}, models)
+
+    def testSaveRevisionOnEveryRevisionModel(self):
         # The snapshot serialises every field, so a field that cannot be
         # written to JSON or read back shows up here.
-        for model, obj in self.objets.items():
+        for model, obj in {**self.objets, **self.autres_objets}.items():
             with self.subTest(model.__name__):
                 revision = obj.save_revision(user=self.super)
                 obj.refresh_from_db()
@@ -177,6 +239,25 @@ class WagtailRevisionsTestCase(TestCase):
                 self.assertIsNotNone(model.objects.get(pk=obj.pk).path.value)
                 self.assertEqual(
                     list(model.objects.values_list('pk', flat=True)), order)
+
+    def testLatestRevisionIsNotAFormField(self):
+        for model in {**self.objets, **self.autres_objets}:
+            with self.subTest(model.__name__):
+                form_class = model.edit_handler.bind_to_model(
+                    model).get_form_class()
+                self.assertNotIn('latest_revision', form_class.base_fields)
+
+    def testRevisionsOfOtherModelsSurviveTheDeletion(self):
+        for model in (Saison, CategorieDeDossiers, LieuAFO):
+            with self.subTest(model.__name__):
+                obj = self.autres_objets[model]
+                obj.save_revision()
+                pk = obj.pk
+                obj.delete()
+                self.assertTrue(Revision.objects.filter(
+                    object_id=str(pk),
+                    content_type=ContentType.objects.get_for_model(model),
+                ).exists())
 
     def testRevisionsSurviveTheDeletion(self):
         ensemble = self.objets[Ensemble]

@@ -26,7 +26,7 @@ from accounts.models import HierarchicUser
 from libretto.models import (Lieu, Oeuvre, Evenement, Individu, Ensemble,
                              Source, Saison, GenreDOeuvre, TypeDeSource)
 from libretto.models.base import PublishedModel, PublishedManager, \
-    CommonTreeManager, PublishedQuerySet, CommonTreeQuerySet
+    CommonTreeManager, PublishedQuerySet, CommonTreeQuerySet, RevisionModel
 from typography.models import TypographicModel
 from common.utils.html import href
 
@@ -93,7 +93,7 @@ def kind_rules(*kinds):
     }
 
 
-class CategorieDeDossiers(Indexed, PublishedModel):
+class CategorieDeDossiers(Indexed, RevisionModel, PublishedModel):
     nom = CharField(_('nom'), max_length=75)
     position = PositiveSmallIntegerField(_('position'), default=1)
 

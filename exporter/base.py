@@ -42,7 +42,9 @@ class Exporter(object):
                                  'the model defined in the exporter')
 
         if not self.columns:
-            self.columns = [field.name for field in self.model._meta.fields]
+            # The revision pointer is bookkeeping, not data to export.
+            self.columns = [field.name for field in self.model._meta.fields
+                            if field.name != 'latest_revision']
 
         self.method_names = []
         self.lookups = []

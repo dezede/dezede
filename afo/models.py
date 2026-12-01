@@ -3,12 +3,12 @@ from django.db.models import (
 )
 from django.utils.translation import gettext_lazy as _
 from libretto.models import Evenement, Lieu
-from libretto.models.base import CommonModel
+from libretto.models.base import CommonModel, RevisionModel
 
 __all__ = ('EvenementAFO', 'LieuAFO')
 
 
-class EvenementAFO(CommonModel):
+class EvenementAFO(RevisionModel, CommonModel):
     evenement = OneToOneField(Evenement, related_name='afo',
                               verbose_name=_('événement'), on_delete=CASCADE)
     nom_festival = CharField(_('nom du festival'), max_length=80, blank=True)
@@ -86,7 +86,7 @@ class EvenementAFO(CommonModel):
         return str(self.evenement)
 
 
-class LieuAFO(CommonModel):
+class LieuAFO(RevisionModel, CommonModel):
     lieu = OneToOneField(Lieu, related_name='afo', on_delete=CASCADE,
                          verbose_name=_('lieu ou institution'))
     code_postal = CharField(_('code postal'), max_length=10, blank=True)

@@ -679,7 +679,7 @@ class SpaceTimeFields:
         return f'<SpaceTimeFields: {self.name}>'
 
 
-class TypeDeParente(Indexed, CommonModel):
+class TypeDeParente(Indexed, RevisionModel, CommonModel):
     nom = CharField(_('nom'), max_length=100, help_text=LOWER_MSG,
                     db_index=True)
     nom_pluriel = CharField(_('nom (au pluriel)'), max_length=55, blank=True,
@@ -720,7 +720,7 @@ class TypeDeParente(Indexed, CommonModel):
 #
 
 
-class Etat(Indexed, CommonModel, UniqueSlugModel):
+class Etat(Indexed, RevisionModel, CommonModel, UniqueSlugModel):
     nom = CharField(_('nom'), max_length=200, help_text=LOWER_MSG, unique=True)
     nom_pluriel = CharField(_('nom (au pluriel)'), max_length=230, blank=True,
                             help_text=PLURAL_MSG)
