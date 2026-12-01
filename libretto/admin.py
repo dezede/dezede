@@ -8,6 +8,8 @@ from django.contrib.admin.views.main import IS_POPUP_VAR
 from django.contrib.admin.widgets import ForeignKeyRawIdWidget
 from django.contrib.admin import SimpleListFilter
 from django.contrib.gis.admin import OSMGeoAdmin
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.db.models import Q, TextField, ForeignKey
 from django.forms.models import modelformset_factory
 from django.shortcuts import redirect
@@ -514,8 +516,21 @@ class CommonAdmin(CustomBaseModelAdmin, ModelAdmin):
         for instance in instances:
             if hasattr(instance, 'owner') and instance.owner is None:
                 instance.owner = request.user
-            instance.save()
-        formset.save()
+            try:
+                with transaction.atomic():
+                    instance.save()
+            except IntegrityError:
+                # A concurrent request (e.g. a double submit) may have
+                # inserted the same row after validation: ignore duplicates.
+                instance.pk = None
+                try:
+                    instance.validate_unique()
+                except ValidationError:
+                    continue
+                raise
+        for instance in formset.deleted_objects:
+            instance.delete()
+        formset.save_m2m()
 
     def get_list_editable(self, request, **kwargs):
         added_editable_fields = self._get_added_fields(
