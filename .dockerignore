@@ -190,3 +190,14 @@ tx
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+# norisk: sandbox placeholders (added for this command, removed after it)
+/.bash_profile
+/.bashrc
+/.zprofile
+/.zshrc
+/.profile
+/.gitconfig
+/.ripgreprc
+/.mcp.json
+/.idea
+/.vscode
