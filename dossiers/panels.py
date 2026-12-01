@@ -2,13 +2,43 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.formats import number_format
 from django.utils.text import capfirst
-from django.utils.translation import ngettext
+from django.utils.translation import gettext, ngettext
 from wagtail.admin.panels import Panel
 
 
-def selection_count_label(count):
+def count_wording(count):
+    # The one place of this wording, so that the server-rendered count and the
+    # script's use the same translated strings.
     return ngettext('%(n)s élément sélectionné.', '%(n)s éléments sélectionnés.',
-                    count) % {'n': number_format(count, force_grouping=True)}
+                    count)
+
+
+def selection_count_label(count):
+    return count_wording(count) % {
+        'n': number_format(count, force_grouping=True)}
+
+
+def pending_labels():
+    """The count and pending-changes wordings, for the script to fill in as
+    ticks happen. ``{n}`` and ``{parts}`` are placeholders; each wording is
+    given for 0, 1 and 2 so the plural rule stays gettext's. Every string is a
+    literal ``ngettext`` argument so that ``makemessages`` extracts it."""
+    def plural_forms(translate, counts=(0, 1, 2)):
+        return {n: translate(n).replace('%(n)s', '{n}').replace(
+            '%(parts)s', '{parts}') for n in counts}
+    return {
+        'count': plural_forms(count_wording),
+        'added': plural_forms(lambda n: ngettext(
+            '%(n)s ajout', '%(n)s ajouts', n)),
+        'removed': plural_forms(lambda n: ngettext(
+            '%(n)s retrait', '%(n)s retraits', n)),
+        'unsaved': plural_forms(lambda n: ngettext(
+            '%(parts)s non enregistré.', '%(parts)s non enregistrés.', n),
+            counts=(1, 2)),
+        'limit': gettext(
+            'Trop de changements non enregistrés dans cette sélection. '
+            'Enregistrez le dossier avant de continuer.'),
+    }
 
 
 PREVIEW_SIZE = 5
@@ -27,9 +57,11 @@ def selection_preview(dossier, field_name):
 
 def render_selection_totals(dossier):
     """The whole « Total » panel: the container, the lines and the help. The
-    edit page and the toggle response both use it, so the numbers and wording
-    are never written twice."""
+    edit page renders it from this one place."""
     return render_to_string('wagtailadmin/dossiers/panels/selection_totals.html', {
+        # Once per page, here, rather than in each selection panel: the
+        # script reads it for every selection.
+        'labels': pending_labels(),
         'rows': [{**row, 'label': capfirst(row['label']),
                   'count': number_format(row['count'], force_grouping=True)}
                  for row in dossier.selection_totals()],
@@ -37,8 +69,8 @@ def render_selection_totals(dossier):
 
 
 class SelectionTotalsPanel(Panel):
-    """How many objects the dossier presents per kind. The script swaps the
-    whole output after each tick.
+    """How many objects the dossier presents per kind, as saved: the numbers
+    do not follow the pending ticks.
 
     Shows no lines for an unsaved dossier. Without an active kind,
     ``kind_rules`` on the panel keeps it hidden."""
@@ -57,8 +89,9 @@ class LargeSelectionPanel(Panel):
     chooser modal.
 
     An inline chooser per row exhausts the server's memory and exceeds
-    ``DATA_UPLOAD_MAX_NUMBER_FIELDS`` on save. Keeping the selection out of
-    the dossier form also means saving the dossier never touches it.
+    ``DATA_UPLOAD_MAX_NUMBER_FIELDS`` on save, so the selection is not a form
+    field and the panel renders no input of its own. Wagtail already renders
+    every hidden field of the form, and a second copy would shadow the first.
     """
 
     def __init__(self, field_name, **kwargs):
@@ -74,16 +107,17 @@ class LargeSelectionPanel(Panel):
         class Media:
             js = ['wagtailadmin/js/modal-workflow.js',
                   'wagtailadmin/js/chooser-modal.js',
-                  'js/dossier_selection_chooser.js']
-            css = {'all': ['css/dossier_selection_chooser.css']}
+                  'js/dossier_selection.js']
+            css = {'all': ['css/dossier_selection.css']}
 
         def get_context_data(self, parent_context=None):
             context = super().get_context_data(parent_context)
             instance = self.instance
             context['field_name'] = self.panel.field_name
             if instance is not None and instance.pk:
-                context['count_label'] = selection_count_label(
-                    getattr(instance, self.panel.field_name).count())
+                saved_count = getattr(instance, self.panel.field_name).count()
+                context['saved_count'] = saved_count
+                context['count_label'] = selection_count_label(saved_count)
                 context['preview'], context['more'] = selection_preview(
                     instance, self.panel.field_name)
                 context['dossier_pk'] = instance.pk

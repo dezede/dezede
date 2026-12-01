@@ -1,6 +1,8 @@
 {% load i18n wagtailadmin_tags %}
-{# The script swaps this whole element after each tick, so keep the help block inside it. #}
+{# These are the saved numbers: the page does not update them while ticks are pending. #}
 <div data-dossier-selection-totals>
+  {# The wordings of every selection's count and pending changes, for the script. #}
+  {{ labels|json_script:"dossier-selection-labels" }}
   <ul class="dossier-selection-totals">
     {% for row in rows %}
       <li>{{ row.label }}&nbsp;: {{ row.count }} ({% if row.mode == 'manual' %}{% trans "sélection manuelle" %}{% elif row.mode == 'default' %}{% trans "sélection par défaut, sans critère" %}{% else %}{% trans "sélection dynamique" %}{% endif %})</li>
@@ -10,6 +12,6 @@
     <p>{% trans "Pour chaque type de données, une sélection manuelle non vide remplace la sélection dynamique." %}</p>
     <p>{% trans "Le bouton « Convertir en dossier statique » du menu Actions copie la sélection dynamique actuelle dans les sélections manuelles." %}</p>
     <p>{% trans "Le bouton « Reconvertir en dossier dynamique » du même menu vide toutes les sélections manuelles." %}</p>
-    <p>{% trans "On peut aussi cocher ou décocher des éléments un par un." %}</p>
+    <p>{% trans "On peut aussi cocher ou décocher des éléments un par un ; ces changements s’appliquent quand on clique sur « Enregistrer »." %}</p>
   {% endhelp_block %}
 </div>

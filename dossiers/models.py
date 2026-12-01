@@ -439,6 +439,42 @@ class Dossier(Indexed, ClusterableModel, TreeModelMixin, PublishedModel):
         for kind in self.active_kinds:
             getattr(self, kind).clear()
 
+    @classmethod
+    def selection_target_field(cls, field_name):
+        """Name of the through model's foreign key to the selected objects."""
+        return cls._meta.get_field(field_name).m2m_reverse_field_name()
+
+    def selection_rows(self, field_name):
+        """The through rows of one of this dossier's selections."""
+        through = self._meta.get_field(field_name).remote_field.through
+        return through.objects.filter(dossier=self)
+
+    def apply_selection_changes(self, field_name, additions, removals):
+        """Adds and removes objects (given by pk) in one selection.
+
+        A pk in both lists is removed. Pks of objects that no longer exist
+        are ignored: the editor may have picked them before they were deleted.
+        """
+        field = self._meta.get_field(field_name)
+        through = field.remote_field.through
+        target_field = self.selection_target_field(field_name)
+        if removals:
+            self.selection_rows(field_name).filter(
+                **{f'{target_field}__in': removals}).delete()
+        additions = [pk for pk in additions if pk not in removals]
+        if not additions:
+            return
+        known = set(field.related_model._default_manager.filter(
+            pk__in=additions).values_list('pk', flat=True))
+        # ``ignore_conflicts`` skips rows already there, thanks to the unique
+        # constraint of each through table. Checking beforehand would not be
+        # safe: a concurrent save could add the row in between, and the
+        # unique violation would roll back this whole save.
+        through.objects.bulk_create([
+            through(dossier=self, **{f'{target_field}_id': pk})
+            for pk in additions if pk in known
+        ], ignore_conflicts=True)
+
     def manual_kinds(self):
         """The active kinds whose manual selection is not empty."""
         if not self.pk:

@@ -474,9 +474,20 @@ class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
 
     CHOOSER_URL = '/wagtail-admin/dossiers/selection/oeuvres/'
 
-    def toggle_url(self, field_name=KIND_OEUVRES):
-        return reverse('wagtailsnippets_dossiers_dossier:selection_toggle',
-                       args=(self.dossier.pk, field_name))
+    def post_form(self, **extra):
+        """Posts the dossier edit form as the browser would, plus ``extra``."""
+        form = self.client.get(self.url('edit')).context['form']
+        data = {name: value for name, value in form.initial.items()
+                if value is not None
+                and not isinstance(value, (list, FieldFile))}
+        data['types_de_donnees'] = form.initial['types_de_donnees']
+        # The only formset left: the dossier has no row in it.
+        data.update({'dossieruser_set-TOTAL_FORMS': 0,
+                     'dossieruser_set-INITIAL_FORMS': 0,
+                     'dossieruser_set-MIN_NUM_FORMS': 0,
+                     'dossieruser_set-MAX_NUM_FORMS': 1000})
+        data.update(extra)
+        return self.client.post(self.url('edit'), data)
 
     def get_chooser_html(self, **params):
         response = self.client.get(self.CHOOSER_URL,
@@ -493,13 +504,6 @@ class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
     def readable(html):
         # The non-breaking space before the colon reads as a plain space.
         return re.sub(r'\s+', ' ', html.replace('&nbsp;', ' ')).strip()
-
-    def without_totals(self, response):
-        # The totals have their own tests.
-        data = response.json()
-        self.assertIn('totals_html', data)
-        del data['totals_html']
-        return data
 
     def totals_html(self, html):
         match = re.search(
@@ -570,19 +574,6 @@ class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
             html.rindex('data-dossier-selection-count="sources"'),
             html.index('data-dossier-selection-totals'))
 
-    def test_toggle_returns_updated_totals(self):
-        before = self.client.post(self.toggle_url('lieux'), {
-            'target': self.lieu.pk, 'checked': '0'}).json()['totals_html']
-        before = self.readable(before)
-        # Without a place criterion, every object in the dates matches.
-        self.assertIn('Œuvres : 2 (sélection dynamique)', before)
-        after = self.client.post(self.toggle_url(), {
-            'target': self.oeuvre.pk, 'checked': '1'}).json()['totals_html']
-        after = self.readable(after)
-        self.assertIn('Œuvres : 1 (sélection manuelle)', after)
-        self.assertIn('data-dossier-selection-totals', after)
-        self.assertIn('help-block', after)
-
     def test_edit_page_opens_the_chooser_instead_of_editing_inline(self):
         self.dossier.oeuvres.add(self.oeuvre, self.oeuvre_hors_criteres)
         response = self.client.get(self.url('edit'))
@@ -602,7 +593,8 @@ class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
             'manuelles.',
             'Le bouton « Reconvertir en dossier dynamique » du même menu '
             'vide toutes les sélections manuelles.',
-            'On peut aussi cocher ou décocher des éléments un par un.',
+            'On peut aussi cocher ou décocher des éléments un par un ; ces '
+            'changements s’appliquent quand on clique sur « Enregistrer ».',
         ]
         # Own paragraph each, in one help block.
         self.assertEqual(totals.count('help-block'), 1)
@@ -613,34 +605,212 @@ class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
 
     def test_saving_the_dossier_keeps_the_selection(self):
         self.dossier.oeuvres.add(self.oeuvre)
-        form = self.client.get(self.url('edit')).context['form']
-        data = {name: value for name, value in form.initial.items()
-                if value is not None
-                and not isinstance(value, (list, FieldFile))}
-        data['types_de_donnees'] = form.initial['types_de_donnees']
-        data['titre'] = 'Renommé'
-        # The only formset left: the dossier has no row in it.
-        formset = form.formsets['dossieruser_set']
-        self.assertEqual(len(formset.forms), 0)
-        data.update({'dossieruser_set-TOTAL_FORMS': 0,
-                     'dossieruser_set-INITIAL_FORMS': 0,
-                     'dossieruser_set-MIN_NUM_FORMS': 0,
-                     'dossieruser_set-MAX_NUM_FORMS': 1000})
-        response = self.client.post(self.url('edit'), data)
+        response = self.post_form(titre='Renommé')
         self.assertEqual(response.status_code, 302)
         dossier = self.refreshed()
         self.assertEqual(dossier.titre, 'Renommé')
         self.assertQuerySetEqual(dossier.oeuvres.all(), [self.oeuvre])
 
+    def test_saving_applies_the_pending_changes(self):
+        self.dossier.oeuvres.add(self.oeuvre)
+        response = self.post_form(**{
+            'selection_add_oeuvres': str(self.oeuvre_hors_criteres.pk),
+            'selection_remove_oeuvres': str(self.oeuvre.pk),
+            'selection_add_filtre_sources': str(self.source.pk),
+        })
+        self.assertEqual(response.status_code, 302)
+        dossier = self.refreshed()
+        self.assertQuerySetEqual(dossier.oeuvres.all(),
+                                 [self.oeuvre_hors_criteres])
+        self.assertQuerySetEqual(dossier.filtre_sources.all(), [self.source])
+        # The manual selection of sources is a different field.
+        self.assertFalse(dossier.sources.exists())
+
+    def test_saving_a_tree_selection(self):
+        other = Lieu.objects.get(slug='paris')
+        self.post_form(**{'selection_add_lieux': f'{other.pk}',
+                          'selection_remove_lieux': f'{self.lieu.pk}'})
+        self.assertQuerySetEqual(self.refreshed().lieux.all(), [other])
+
+    def test_apply_selection_changes_on_the_model(self):
+        dossier = self.refreshed()
+        dossier.apply_selection_changes(
+            KIND_OEUVRES, [self.oeuvre.pk, self.oeuvre_hors_criteres.pk], [])
+        self.assertEqual(dossier.selection_rows(KIND_OEUVRES).count(), 2)
+        # Adding again keeps one row each.
+        dossier.apply_selection_changes(KIND_OEUVRES, [self.oeuvre.pk], [])
+        self.assertEqual(dossier.selection_rows(KIND_OEUVRES).count(), 2)
+        # A removal wins over an addition of the same pk; unknown pks are
+        # ignored; removing what is absent changes nothing.
+        dossier.apply_selection_changes(
+            KIND_OEUVRES, [self.oeuvre.pk, 999999], [self.oeuvre.pk, 888888])
+        self.assertQuerySetEqual(dossier.oeuvres.all(),
+                                 [self.oeuvre_hors_criteres])
+        # Other selections are untouched.
+        self.assertFalse(dossier.sources.exists())
+
+    def test_saving_pending_changes_is_idempotent(self):
+        self.dossier.oeuvres.add(self.oeuvre)
+        pks = f'{self.oeuvre.pk},{self.oeuvre_hors_criteres.pk},' \
+              f'{self.oeuvre_hors_criteres.pk}'
+        for _ in range(2):
+            self.post_form(selection_add_oeuvres=pks,
+                           selection_remove_sources='999999')
+        self.assertEqual(self.dossier.dossieroeuvre_set.count(), 2)
+        # Removing what is absent changes nothing.
+        self.post_form(selection_remove_oeuvres=str(self.oeuvre.pk))
+        self.post_form(selection_remove_oeuvres=str(self.oeuvre.pk))
+        self.assertQuerySetEqual(self.refreshed().oeuvres.all(),
+                                 [self.oeuvre_hors_criteres])
+
+    def test_saving_ignores_unknown_pks_and_fields(self):
+        response = self.post_form(**{
+            'selection_add_oeuvres': f'999999,{self.oeuvre.pk}',
+            'selection_add_photos': str(self.oeuvre.pk),
+            'selection_add_dossieruser_set': '1',
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertQuerySetEqual(self.refreshed().oeuvres.all(),
+                                 [self.oeuvre])
+
+    def test_saving_refuses_garbled_pks(self):
+        for value in ('x', '1,,a', '1.5', '99999999999', '-1'):
+            with self.subTest(value=value):
+                response = self.post_form(selection_add_oeuvres=value)
+                self.assertEqual(response.status_code, 200)
+                self.assertFalse(self.refreshed().oeuvres.exists())
+                # A form-level error naming the selection: the hidden input
+                # shows none.
+                self.assertEqual(
+                    response.context['form'].non_field_errors(),
+                    ['Les changements de la sélection « œuvres » n’ont pas '
+                     'pu être lus. Refaites-les, puis enregistrez de '
+                     'nouveau.'])
+                # The bad value is not sent back, so a retry can succeed.
+                self.assertNotRegex(
+                    response.content.decode(),
+                    r'name="selection_add_oeuvres"[^>]*value=')
+                self.assertEqual(self.post_form(
+                    selection_add_oeuvres=str(self.oeuvre.pk)).status_code,
+                    302)
+                self.dossier.oeuvres.clear()
+
+    def test_pending_changes_survive_a_validation_error(self):
+        self.dossier.oeuvres.add(self.oeuvre)
+        response = self.post_form(
+            titre='', selection_add_oeuvres=str(self.oeuvre_hors_criteres.pk),
+            selection_remove_oeuvres=str(self.oeuvre.pk))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertRegex(
+            html, r'<input type="hidden" name="selection_add_oeuvres" '
+                  rf'value="{self.oeuvre_hors_criteres.pk}"')
+        self.assertRegex(
+            html, r'<input type="hidden" name="selection_remove_oeuvres" '
+                  rf'value="{self.oeuvre.pk}"')
+        # Nothing was saved.
+        self.assertQuerySetEqual(self.refreshed().oeuvres.all(), [self.oeuvre])
+
+    def test_edit_page_has_empty_pending_inputs_and_labels(self):
+        html = self.get_edit_html()
+        for field_name in SELECTION_FIELDS:
+            for action in ('add', 'remove'):
+                name = f'selection_{action}_{field_name}'
+                # Once: with a second input of the same name, the browser
+                # would send both and Django would keep the last, empty one.
+                self.assertEqual(html.count(f'name="{name}"'), 1, name)
+                self.assertRegex(
+                    html, rf'name="{name}"[^>]*'
+                          rf'data-dossier-selection-pending="{action}"'
+                          rf'[^>]*data-field-name="{field_name}"')
+        self.assertRegex(html, r'data-dossier-selection-count="oeuvres"\s+'
+                               r'data-saved-count="0"')
+        # The wordings are in the page once, not once per selection panel.
+        self.assertEqual(html.count('id="dossier-selection-labels"'), 1)
+        self.assertNotIn('data-labels', html)
+        match = re.search(
+            r'<script id="dossier-selection-labels" type="application/json">'
+            r'(.*?)</script>', html, re.S)
+        labels = json.loads(match.group(1))
+        self.assertEqual(labels['added']['2'], '{n} ajouts')
+        self.assertEqual(labels['unsaved']['2'],
+                         '{parts} non enregistrés.')
+        self.assertEqual(labels['count']['1'], '{n} élément sélectionné.')
+        self.assertEqual(labels['limit'], 'Trop de changements non '
+                         'enregistrés dans cette sélection. Enregistrez le '
+                         'dossier avant de continuer.')
+
+    def test_pending_inputs_of_the_rendered_page_are_saved(self):
+        html = self.get_edit_html()
+        form = html[html.index('id="w-editor-form"'):]
+        form = form[:form.index('</form>')]
+        # Every pending input must sit inside the form.
+        self.assertEqual(
+            len(re.findall(r'name="selection_(add|remove)_', form)),
+            2 * len(SELECTION_FIELDS))
+        inputs = re.findall(
+            r'<input type="hidden" name="(selection_[^"]+)"', form)
+        self.assertEqual(len(inputs), len(set(inputs)))
+        # What the script does: fill the page's one input per name.
+        values = {name: '' for name in inputs}
+        values['selection_add_oeuvres'] = str(self.oeuvre.pk)
+        self.assertEqual(self.post_form(**values).status_code, 302)
+        self.assertQuerySetEqual(self.refreshed().oeuvres.all(), [self.oeuvre])
+
+    def test_chooser_filter_and_ticks_follow_the_pending_changes(self):
+        self.dossier.oeuvres.add(self.oeuvre)
+        pending = {'pending_add': str(self.oeuvre_hors_criteres.pk),
+                   'pending_remove': str(self.oeuvre.pk)}
+        html = self.get_chooser_html(selection='in', **pending)
+        self.assertNotIn('Carmen', html)
+        self.assertIn('Ailleurs', html)
+        self.assertEqual(self.checked_pks(html),
+                         {self.oeuvre_hors_criteres.pk})
+        # The search form carries the pending state to its own reloads.
+        self.assertIn(f'name="pending_add" value="{self.oeuvre_hors_criteres.pk}"',
+                      html)
+        self.assertIn(f'name="pending_remove" value="{self.oeuvre.pk}"', html)
+
+        html = self.get_chooser_html(selection='out', **pending)
+        self.assertIn('Carmen', html)
+        self.assertNotIn('Ailleurs', html)
+        self.assertEqual(self.checked_pks(html), set())
+
+        html = self.get_chooser_html(selection='all', **pending)
+        self.assertIn('Carmen', html)
+        self.assertIn('Ailleurs', html)
+        self.assertEqual(self.checked_pks(html),
+                         {self.oeuvre_hors_criteres.pk})
+        # The saved state is told apart from the pending one.
+        saved = re.findall(
+            r'<input type="checkbox" id="dossier-selection-(\d+)"[^>]*data-saved',
+            html.replace('\n', ' '))
+        self.assertEqual(saved, [str(self.oeuvre.pk)])
+
+    def test_chooser_ignores_garbled_pending_parameters(self):
+        self.dossier.oeuvres.add(self.oeuvre)
+        html = self.get_chooser_html(pending_add='a,1', pending_remove='x')
+        self.assertEqual(self.checked_pks(html), {self.oeuvre.pk})
+
     def test_chooser_ticks_and_filters_on_the_selection(self):
         self.dossier.oeuvres.add(self.oeuvre)
         html = self.get_chooser_html()
         self.assertIn('Carmen', html)
+        self.assertIn('Ailleurs', html)
+        self.assertEqual(self.checked_pks(html), {self.oeuvre.pk})
+        # Without a parameter, or with an empty one, « Tout » is the active one.
+        for html_ in (html, self.get_chooser_html(selection='')):
+            self.assertRegex(html_, r'name="selection" value="all"[^>]*\schecked')
+            self.assertNotRegex(
+                html_, r'name="selection" value="(in|out)"[^>]*\schecked')
+        self.assertIn('Tout', html)
+        self.assertNotIn('Tous', html)
+
+        html = self.get_chooser_html(selection='in')
+        self.assertIn('Carmen', html)
         self.assertNotIn('Ailleurs', html)
         self.assertEqual(self.checked_pks(html), {self.oeuvre.pk})
-        # Without a parameter the toggle for the selection is the active one.
         self.assertRegex(html, r'name="selection" value="in"[^>]*\schecked')
-        self.assertNotRegex(html, r'name="selection" value="(out|all)"[^>]*\schecked')
 
         html = self.get_chooser_html(selection='out')
         self.assertNotIn('Carmen', html)
@@ -655,31 +825,6 @@ class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
         self.assertIn(f'name="dossier" value="{self.dossier.pk}"', html)
         self.assertEqual(self.client.get(self.CHOOSER_URL).status_code, 404)
 
-    def test_each_tick_is_saved_at_once(self):
-        url = self.toggle_url()
-        response = self.client.post(url, {'target': self.oeuvre.pk,
-                                          'checked': '1'})
-        self.assertEqual(self.without_totals(response), {
-            'count_label': '1 élément sélectionné.', 'preview': ['Carmen'],
-            'more': False})
-        # Ticking it twice keeps a single row.
-        self.client.post(url, {'target': self.oeuvre.pk, 'checked': '1'})
-        self.assertQuerySetEqual(self.refreshed().oeuvres.all(), [self.oeuvre])
-
-        response = self.client.post(url, {'target': self.oeuvre.pk,
-                                          'checked': '0'})
-        self.assertEqual(self.without_totals(response), {
-            'count_label': '0 éléments sélectionnés.', 'preview': [],
-            'more': False})
-        self.assertFalse(self.refreshed().oeuvres.exists())
-
-        self.assertEqual(self.client.post(
-            url, {'target': 'x', 'checked': '1'}).status_code, 400)
-        self.assertEqual(self.client.get(url).status_code, 405)
-        self.assertEqual(self.client.post(
-            self.toggle_url('photos'),
-            {'target': self.oeuvre.pk, 'checked': '1'}).status_code, 404)
-
     def test_sources_filter_is_edited_in_the_chooser(self):
         filtre_url = '/wagtail-admin/dossiers/selection/filtre_sources/'
         self.dossier.filtre_sources.add(self.source)
@@ -692,15 +837,10 @@ class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
         self.assertEqual(response.status_code, 200)
 
         other = Source.objects.exclude(pk=self.source.pk).get()
-        url = self.toggle_url('filtre_sources')
-        response = self.client.post(url, {'target': other.pk, 'checked': '1'})
-        self.assertEqual(response.json()['count_label'],
-                         '2 éléments sélectionnés.')
+        self.post_form(selection_add_filtre_sources=str(other.pk))
         self.assertEqual(self.dossier.dossierfiltresource_set.filter(
             source=other).count(), 1)
-        response = self.client.post(url, {'target': other.pk, 'checked': '0'})
-        self.assertEqual(response.json()['count_label'],
-                         '1 élément sélectionné.')
+        self.post_form(selection_remove_filtre_sources=str(other.pk))
         self.assertQuerySetEqual(self.refreshed().filtre_sources.all(),
                                  [self.source])
         # The manual selection of sources is a different field.
@@ -713,30 +853,6 @@ class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
                     f'/wagtail-admin/dossiers/selection/{field_name}/',
                     {'dossier': self.dossier.pk})
                 self.assertEqual(response.status_code, 200)
-
-    def test_tree_filter_is_toggled_and_previewed(self):
-        url = self.toggle_url('lieux')
-        other = Lieu.objects.get(slug='paris')
-        self.dossier.lieux.clear()
-        response = self.client.post(url, {'target': self.lieu.pk,
-                                          'checked': '1'})
-        self.assertEqual(self.without_totals(response), {
-            'count_label': '1 élément sélectionné.', 'preview': ['Rouen'],
-            'more': False})
-        self.assertEqual(self.dossier.dossierlieu_set.filter(
-            lieu=self.lieu).count(), 1)
-        response = self.client.post(url, {'target': other.pk, 'checked': '1'})
-        self.assertEqual(response.json()['count_label'],
-                         '2 éléments sélectionnés.')
-        response = self.client.post(url, {'target': self.lieu.pk,
-                                          'checked': '0'})
-        self.assertEqual(self.without_totals(response), {
-            'count_label': '1 élément sélectionné.', 'preview': ['Paris'],
-            'more': False})
-        self.assertFalse(self.dossier.dossierlieu_set.filter(
-            lieu=self.lieu).exists())
-        response = self.client.post(url, {'target': other.pk, 'checked': '0'})
-        self.assertEqual(response.json()['preview'], [])
 
     def test_panel_previews_the_first_five_names(self):
         html = self.get_edit_html()
@@ -767,6 +883,6 @@ class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
         self.assertEqual(self.client.get(
             self.CHOOSER_URL, {'dossier': self.dossier.pk}).status_code, 404)
         self.assertEqual(self.client.post(
-            self.toggle_url(), {'target': self.oeuvre.pk,
-                                'checked': '1'}).status_code, 404)
+            self.url('edit'), {'selection_add_oeuvres': self.oeuvre.pk}
+        ).status_code, 404)
         self.assertFalse(self.refreshed().oeuvres.exists())

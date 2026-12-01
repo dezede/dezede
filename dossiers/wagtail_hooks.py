@@ -1,11 +1,11 @@
 from django import forms
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import Http404, JsonResponse
+from django.core.exceptions import PermissionDenied
+from django.db.models import Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import path, reverse
 from django.utils.translation import gettext_lazy as _
-from django.views.decorators.http import require_POST
 from django.views.generic import View
 from wagtail import hooks
 from wagtail.admin.ui.tables import BaseColumn, TitleColumn
@@ -19,11 +19,8 @@ from libretto.wagtail_hooks import (
     CommonEditView, PublishedViewSet, scope_to_owner,
 )
 
-from .forms import DossierWagtailForm
+from .forms import DossierWagtailForm, parse_pks
 from .models import CategorieDeDossiers, Dossier, SELECTION_FIELDS
-from .panels import (
-    render_selection_totals, selection_count_label, selection_preview,
-)
 
 
 # ``DossierWagtailForm`` redeclares ``types_de_donnees`` (a postgres ``ArrayField``
@@ -125,33 +122,40 @@ class ConvertToDynamicView(DossierConversionView):
 
 # -- Selections, edited in the chooser modal ----------------------------------
 # Each selection (``SELECTION_FIELDS``) has its target model's own chooser,
-# opened with ``?dossier=<pk>``: a checkbox per row, ticked when the object is
-# in that field of the dossier, and a filter on the selection. Each tick is
-# saved at once by ``toggle_selection``, since the modal reloads its rows on
-# every page change and would lose pending ticks.
+# opened with ``?dossier=<pk>``: a checkbox per row and a filter on the
+# selection. The ticks write nothing. The page keeps them as pending changes
+# against the saved state (``pending_add`` / ``pending_remove``: pks, comma
+# separated) and sends them on every chooser request, so the rows, their
+# checkboxes and the filter show the pending state. Only the conversion views
+# below write a selection from here.
 
-def selection_field(field_name):
-    return Dossier._meta.get_field(field_name)
-
-
-def selection_rows(dossier, field):
-    return field.remote_field.through.objects.filter(dossier=dossier)
+def pending_pks(request, name):
+    # A garbled list is a stale or hand-made URL: read it as no change.
+    try:
+        return set(parse_pks(request.GET.get(name)))
+    except ValueError:
+        return set()
 
 
 class SelectionCheckboxColumn(BaseColumn):
     cell_template_name = 'wagtailadmin/dossiers/chooser/selection_cell.html'
 
-    def __init__(self, *args, selected_pks, toggle_url, field_name, **kwargs):
+    def __init__(self, *args, page_saved_pks, pending_add, pending_remove,
+                 field_name, **kwargs):
         super().__init__(*args, **kwargs)
-        self.selected_pks = selected_pks
-        self.toggle_url = toggle_url
+        self.page_saved_pks = page_saved_pks
+        self.pending_add = pending_add
+        self.pending_remove = pending_remove
         self.field_name = field_name
 
     def get_cell_context_data(self, instance, parent_context):
+        pk = instance.pk
+        saved = pk in self.page_saved_pks
         return {
             **super().get_cell_context_data(instance, parent_context),
-            'checked': instance.pk in self.selected_pks,
-            'toggle_url': self.toggle_url,
+            'saved': saved,
+            'checked': (saved or pk in self.pending_add)
+                       and pk not in self.pending_remove,
             'field_name': self.field_name,
         }
 
@@ -159,8 +163,8 @@ class SelectionCheckboxColumn(BaseColumn):
 SELECTION_IN, SELECTION_OUT, SELECTION_ALL = 'in', 'out', 'all'
 
 
-class SelectionToggleWidget(forms.RadioSelect):
-    template_name = 'wagtailadmin/dossiers/chooser/selection_toggle.html'
+class SelectionFilterWidget(forms.RadioSelect):
+    template_name = 'wagtailadmin/dossiers/chooser/selection_filter.html'
     legend = _('Sélection')
 
     def __init__(self, *args, **kwargs):
@@ -174,33 +178,46 @@ class SelectionToggleWidget(forms.RadioSelect):
         return context
 
     def format_value(self, value):
-        # A request without the parameter is filtered as "in" (see ``filter``).
-        return super().format_value(value or SELECTION_IN)
+        # A request without the parameter is filtered as "all" (see ``filter``).
+        return super().format_value(value or SELECTION_ALL)
 
 
 class SelectionFilterMixin(forms.Form):
     dossier = forms.IntegerField(widget=forms.HiddenInput)
+    # Inputs of the search form so that its own reloads carry the pending
+    # state; the script keeps their values current.
+    pending_add = forms.CharField(required=False, widget=forms.HiddenInput)
+    pending_remove = forms.CharField(required=False, widget=forms.HiddenInput)
     # No label: the widget has its own screen-reader legend and a visible label
     # would cost a row of height.
     selection = forms.ChoiceField(
         label='',
-        choices=[(SELECTION_IN, _('Dans la sélection')),
-                 (SELECTION_OUT, _('Hors de la sélection')),
-                 (SELECTION_ALL, _('Tous'))],
+        choices=[(SELECTION_ALL, _('Tout')),
+                 (SELECTION_IN, _('Dans la sélection')),
+                 (SELECTION_OUT, _('Hors de la sélection'))],
         required=False,
-        widget=SelectionToggleWidget)
+        widget=SelectionFilterWidget)
 
-    def __init__(self, *args, selection_pks, **kwargs):
+    def __init__(self, *args, saved_pks, pending_add, pending_remove,
+                 **kwargs):
         super().__init__(*args, **kwargs)
-        self.selection_pks = selection_pks
+        self.saved_pks = saved_pks
+        self.pending_add = pending_add
+        self.pending_remove = pending_remove
 
     def filter(self, objects):
         # Before the search, which returns results rather than a queryset.
-        choice = self.cleaned_data.get('selection') or SELECTION_IN
+        choice = self.cleaned_data.get('selection') or SELECTION_ALL
+        # In the selection once the pending changes are applied: saved or
+        # added, and not removed.
+        in_saved_or_added = (Q(pk__in=self.saved_pks)
+                             | Q(pk__in=self.pending_add))
         if choice == SELECTION_IN:
-            objects = objects.filter(pk__in=self.selection_pks)
+            objects = objects.filter(in_saved_or_added).exclude(
+                pk__in=self.pending_remove)
         elif choice == SELECTION_OUT:
-            objects = objects.exclude(pk__in=self.selection_pks)
+            objects = objects.filter(
+                ~in_saved_or_added | Q(pk__in=self.pending_remove))
         return super().filter(objects)
 
 
@@ -210,20 +227,24 @@ class SelectionChooserMixin:
     def get(self, request):
         self.dossier = get_changeable_dossier(
             request.user, request.GET.get('dossier'))
-        field = selection_field(self.field_name)
-        self.target_field = field.m2m_reverse_field_name()
-        self.rows = selection_rows(self.dossier, field)
+        self.target_field = Dossier.selection_target_field(self.field_name)
+        self.rows = self.dossier.selection_rows(self.field_name)
+        self.pending_add = pending_pks(request, 'pending_add')
+        self.pending_remove = pending_pks(request, 'pending_remove')
         return super().get(request)
 
     def get_filter_form(self):
         FilterForm = type('SelectionFilterForm', (
             SelectionFilterMixin, self.get_filter_form_class()), {})
-        return FilterForm(self.request.GET, selection_pks=self.rows.values(
-            self.target_field))
+        return FilterForm(
+            self.request.GET,
+            saved_pks=self.rows.values(self.target_field),
+            pending_add=self.pending_add,
+            pending_remove=self.pending_remove)
 
     def get_results_page(self, request):
         page = super().get_results_page(request)
-        self.selected_pks = set(self.rows.filter(**{
+        self.page_saved_pks = set(self.rows.filter(**{
             f'{self.target_field}__in': [obj.pk for obj in page],
         }).values_list(f'{self.target_field}_id', flat=True))
         return page
@@ -241,49 +262,19 @@ class SelectionChooserMixin:
         return [
             SelectionCheckboxColumn(
                 'selection', label=_('Sélection'), width='1%',
-                selected_pks=self.selected_pks,
-                field_name=self.field_name,
-                toggle_url=reverse(
-                    'wagtailsnippets_dossiers_dossier:selection_toggle',
-                    args=(self.dossier.pk, self.field_name))),
+                page_saved_pks=self.page_saved_pks,
+                pending_add=self.pending_add,
+                pending_remove=self.pending_remove,
+                field_name=self.field_name),
             *super().columns,
         ]
-
-
-@require_POST
-def toggle_selection(request, pk, field_name):
-    if field_name not in SELECTION_FIELDS:
-        raise Http404
-    dossier = get_changeable_dossier(request.user, pk)
-    field = selection_field(field_name)
-    through = field.remote_field.through
-    target_field = field.m2m_reverse_field_name()
-    rows = selection_rows(dossier, field)
-    target_model = field.related_model
-    try:
-        target = target_model._default_manager.get(
-            pk=request.POST.get('target'))
-    except (target_model.DoesNotExist, ValueError, ValidationError):
-        return JsonResponse({'error': _('Élément introuvable.')}, status=400)
-    if request.POST.get('checked') == '1':
-        through.objects.get_or_create(dossier=dossier,
-                                      **{target_field: target})
-    else:
-        rows.filter(**{target_field: target}).delete()
-    preview, more = selection_preview(dossier, field_name)
-    return JsonResponse({
-        'count_label': selection_count_label(rows.count()),
-        'preview': preview,
-        'more': more,
-        'totals_html': render_selection_totals(dossier),
-    })
 
 
 @hooks.register('register_admin_viewset')
 def register_selection_choosers():
     viewsets = []
     for field_name in SELECTION_FIELDS:
-        model = selection_field(field_name).related_model
+        model = Dossier._meta.get_field(field_name).related_model
         snippet_viewset = model.snippet_viewset
         base = snippet_viewset.chooser_viewset_class
         name = model.__name__
@@ -363,8 +354,6 @@ class DossierViewSet(PublishedViewSet):
     def get_urlpatterns(self):
         conversion_kwargs = self.get_conversion_view_kwargs()
         return super().get_urlpatterns() + [
-            path('selection/<int:pk>/<str:field_name>/',
-                 toggle_selection, name='selection_toggle'),
             path('convertir-statique/<int:pk>/',
                  ConvertToStaticView.as_view(**conversion_kwargs),
                  name='convert_static'),
