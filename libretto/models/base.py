@@ -323,9 +323,8 @@ def keep_absent_values(new, live, content):
                     child, live_children[child.pk], rows[child.pk])
 
 
-class AutoriteModel(RevisionMixin, PublishedModel):
-    notes_publiques = HTMLField(blank=True, verbose_name=_('notes publiques'))
-    notes_privees = HTMLField(blank=True, verbose_name=_('notes privées'))
+class RevisionModel(RevisionMixin, Model):
+    """Gives Wagtail revisions that survive the deletion of the object."""
 
     # Wagtail's own relation cascades the deletion to the revisions. Django
     # copies private fields from abstract bases, so setting it to None here
@@ -335,7 +334,7 @@ class AutoriteModel(RevisionMixin, PublishedModel):
         'wagtailcore.Revision', content_type_field='content_type',
         object_id_field='object_id', for_concrete_model=False)
 
-    class Meta(PublishedModel.Meta):
+    class Meta:
         abstract = True
 
     def with_content_json(self, content):
@@ -350,6 +349,14 @@ class AutoriteModel(RevisionMixin, PublishedModel):
         type(self)._base_manager.filter(pk=self.pk).update(
             latest_revision=revision)
         self.latest_revision = revision
+
+
+class AutoriteModel(RevisionModel, PublishedModel):
+    notes_publiques = HTMLField(blank=True, verbose_name=_('notes publiques'))
+    notes_privees = HTMLField(blank=True, verbose_name=_('notes privées'))
+
+    class Meta(PublishedModel.Meta):
+        abstract = True
 
     metadata_panels = [
         FieldPanel('notes_publiques'),
