@@ -7,16 +7,17 @@ from libretto import reversion_import as ri
 
 class Command(BaseCommand):
     help = (
-        'Imports the old django-reversion history of the authority models as '
-        'Wagtail revisions, with a log entry each. It can be run again: '
-        'versions already imported are skipped.'
+        'Imports the old django-reversion history of the models that have '
+        'Wagtail revisions (authority records, lookup tables, dossier '
+        'categories, slides) as Wagtail revisions, with a log entry each. '
+        'It can be run again: versions already imported are skipped.'
     )
 
     def add_arguments(self, parser):
         parser.add_argument(
             '--model', action='append', choices=sorted(ri.FAMILIES),
-            help='Only this model (repeatable). Source includes Audio and '
-                 'Video. Default: all of them.')
+            help='Only this model (repeatable), by lower case name. Source '
+                 'includes Audio and Video. Default: all of them.')
         parser.add_argument(
             '--sample', type=int, metavar='N',
             help='Only N objects per model, always the same ones.')

@@ -14,8 +14,12 @@ from django.urls import reverse
 from reversion.models import Revision as OldRevision, Version as OldVersion
 from wagtail.models import ModelLogEntry, Revision
 
+from dezede.management.commands.import_reversion_history import Command
 from ..models import *
 from ..models.individu import Occupation
+from ..models.oeuvre import ParenteDeGenresDOeuvre
+from dezede.models import Diapositive
+from dossiers.models import CategorieDeDossiers, Dossier
 from ..reversion_import import (
     ACTION_CREATE, ACTION_EDIT, ACTION_TODAY, canonical, doubtful_entry,
     readable_comment,
@@ -25,9 +29,9 @@ from ..reversion_import import (
 __all__ = ('ReversionImportTestCase',)
 
 
-def snapshot(model, pk, **fields):
+def snapshot(model, pk, app='libretto', **fields):
     return json.dumps([{
-        'model': 'libretto.' + model, 'pk': pk, 'fields': fields}])
+        'model': '%s.%s' % (app, model), 'pk': pk, 'fields': fields}])
 
 
 class ReversionImportTestCase(TestCase):
@@ -46,7 +50,9 @@ class ReversionImportTestCase(TestCase):
 
     # --- helpers ----------------------------------------------------------
 
-    def old_revision(self, versions, when=None, comment='Ajout.', user=True):
+    def old_revision(
+            self, versions, when=None, comment='Ajout.', user=True,
+            app='libretto'):
         """versions: (model name, pk, snapshot text) triples."""
         revision = OldRevision.objects.create(
             date_created=when or self.when, comment=comment,
@@ -54,8 +60,8 @@ class ReversionImportTestCase(TestCase):
         for model, pk, text in versions:
             OldVersion.objects.create(
                 revision=revision, object_id=str(pk), format='json',
-                content_type=ContentType.objects.get(
-                    app_label='libretto', model=model),
+                content_type=ContentType.objects.get_or_create(
+                    app_label=app, model=model)[0],
                 serialized_data=text, object_repr='repr %s %s' % (model, pk),
                 db='default')
         return revision
@@ -906,3 +912,214 @@ class ReversionImportTestCase(TestCase):
         other.refresh_from_db()
         self.assertIsNone(other.latest_revision)
         self.assertIn('wagtail_revisions_kept: 1', out.getvalue())
+
+    # --- the lookup tables, dossier categories and slides ------------------
+
+    NEW_FAMILIES = (
+        'etat', 'naturedelieu', 'saison', 'typedensemble',
+        'typedecaracteristiquedeprogramme', 'caracteristiquedeprogramme',
+        'typedesource', 'typedeparentedoeuvres', 'typedeparentedindividus',
+        'genredoeuvre', 'categoriededossiers', 'diapositive')
+
+    def make_diapositive(self, **kwargs):
+        content_type = kwargs.pop(
+            'content_type', ContentType.objects.get_for_model(Lieu))
+        return Diapositive.objects.create(
+            etat=self.etat, content_type=content_type,
+            related_object_id=kwargs.pop('related_object_id', self.lieu.pk),
+            title='live', image='accueil/absent.jpg', cropping='0,0,10,10',
+            **kwargs)
+
+    def diapositive_fields(self, **extra):
+        return {
+            'owner': self.user.pk, 'etat': self.etat.pk,
+            'content_type': ContentType.objects.get_for_model(Lieu).pk,
+            'object_id': self.lieu.pk, 'title': 'ancien titre',
+            'subtitle': '', 'text_align': 'text-left',
+            'text_background': False, 'image': 'accueil/absent.jpg',
+            'cropping': '0,0,10,10', 'image_align': 'text-right',
+            'opacity': '0.6', 'position': 3,
+            'search_vector': '', 'autocomplete_vector': '', **extra}
+
+    def testTheNewFamiliesAreChoicesOfTheCommand(self):
+        for family in self.NEW_FAMILIES:
+            self.run_import(model=[family], dry_run=True)
+        # Dossier is not imported yet.
+        parser = Command().create_parser('manage.py', 'import_reversion_history')
+        self.assertEqual(
+            parser.parse_args(['--model', 'diapositive']).model, ['diapositive'])
+        with self.assertRaises(CommandError):
+            parser.parse_args(['--model', 'dossier'])
+
+    def testAnEmptySnapshotStaysInTheHistoryWithoutARevision(self):
+        type_ = TypeDeParenteDOeuvres.objects.create(
+            nom='mère', nom_relatif='fille')
+        self.old_revision([(
+            'typedeparentedoeuvres', type_.pk,
+            snapshot('typedeparentedoeuvres', type_.pk))])
+        out = self.run_import(model=['typedeparentedoeuvres'])
+        self.assertEqual(self.revisions_of(type_).count(), 0)
+        entry = self.log_of(type_).get()
+        self.assertIsNone(entry.revision)
+        self.assertTrue(entry.data['snapshot_unreadable'])
+        self.assertEqual(entry.data['reason'], 'empty_snapshot')
+        self.assertEqual(entry.timestamp, self.when)
+        self.assertEqual(entry.user, self.user)
+        self.assertIn('log_only:empty_snapshot: 1', out)
+
+    def testVersionsOfThePredecessorModelAreSkipped(self):
+        caracteristique = CaracteristiqueDeProgramme.objects.create(
+            valeur='live')
+        old_pk = caracteristique.pk + 1000
+        self.old_revision([(
+            'caracteristiquedeprogramme', old_pk, snapshot(
+                'caracteristiquedelementdeprogramme', old_pk,
+                owner=self.user.pk, nom='en trois actes', classement=4,
+                nom_pluriel='en trois actes'))])
+        # A version of the same model that is imported, next to it.
+        self.old_revision([(
+            'caracteristiquedeprogramme', caracteristique.pk, snapshot(
+                'caracteristiquedeprogramme', caracteristique.pk,
+                owner=self.user.pk, type=None, valeur='ancienne',
+                classement=1))], datetime(2017, 1, 1, tzinfo=timezone.utc))
+        out = self.run_import(model=['caracteristiquedeprogramme'])
+        self.assertFalse(Revision.objects.filter(
+            object_id=str(old_pk)).exists())
+        self.assertFalse(ModelLogEntry.objects.filter(
+            object_id=str(old_pk)).exists())
+        self.assertEqual(self.revisions_of(caracteristique).count(), 1)
+        self.assertIn('skipped:predecessor_model: 1', out)
+        self.assertIn('objects: 1\n', out)
+
+    def testACaracteristiqueWithATypeIsNotDoubtful(self):
+        type_ = TypeDeCaracteristiqueDeProgramme.objects.create(nom='tonalité')
+        caracteristique = CaracteristiqueDeProgramme.objects.create(
+            type=type_, valeur='live')
+        self.old_revision([(
+            'caracteristiquedeprogramme', caracteristique.pk, snapshot(
+                'caracteristiquedeprogramme', caracteristique.pk,
+                owner=self.user.pk, type=type_.pk, valeur='ré majeur',
+                classement=1, search_vector=''))])
+        self.run_import(model=['caracteristiquedeprogramme'])
+        self.assertEqual(
+            self.revisions_of(caracteristique).get().content['valeur'],
+            'ré majeur')
+        self.assertFalse(self.log_of(caracteristique).get().data['doubtful'])
+
+    def testADiapositiveIsRenamedRetargetedAndKeepsItsImageUntouched(self):
+        dossier = Dossier.objects.create(titre='un dossier', etat=self.etat)
+        merged = ContentType.objects.get_or_create(
+            app_label='dossiers', model='dossierdevenements')[0]
+        slide = self.make_diapositive(
+            content_type=ContentType.objects.get_for_model(Dossier),
+            related_object_id=dossier.pk)
+        self.old_revision([('diapositive', slide.pk, snapshot(
+            'diapositive', slide.pk, app='dezede', **self.diapositive_fields(
+                content_type=merged.pk, object_id=dossier.pk)))],
+            app='dezede')
+        self.run_import(model=['diapositive'])
+        content = self.revisions_of(slide).get().content
+        self.assertEqual(content['related_object_id'], dossier.pk)
+        self.assertNotIn('object_id', content)
+        self.assertEqual(
+            content['content_type'],
+            ContentType.objects.get_for_model(Dossier).pk)
+        self.assertEqual(content['image'], 'accueil/absent.jpg')
+        self.assertEqual(content['title'], 'ancien titre')
+        self.assertFalse(self.log_of(slide).get().data['doubtful'])
+
+    def testASlideOfALostOrUnlinkableTypeIsDoubtful(self):
+        slide = self.make_diapositive()
+        self.old_revision([('diapositive', slide.pk, snapshot(
+            'diapositive', slide.pk, app='dezede', **self.diapositive_fields(
+                content_type=ContentType.objects.get_for_model(
+                    get_user_model()).pk)))], app='dezede')
+        self.run_import(model=['diapositive'])
+        entry = self.log_of(slide).get()
+        self.assertEqual(entry.data['doubtful_reasons'], ['lost:target'])
+        # The revision exists: it can be viewed and compared.
+        self.assertIsNotNone(entry.revision)
+
+    def testADeletedSlideIsListedAndRestored(self):
+        slide = self.make_diapositive()
+        pk = slide.pk
+        self.old_revision([('diapositive', pk, snapshot(
+            'diapositive', pk, app='dezede', **self.diapositive_fields(
+                title='supprimée')))], app='dezede')
+        slide.delete()
+        self.run_import(model=['diapositive'])
+        self.assertIn(str(pk), self.restore('dezede.Diapositive'))
+        self.restore('dezede.Diapositive', str(pk))
+        restored = Diapositive.objects.get(pk=pk)
+        self.assertEqual(restored.title, 'supprimée')
+        self.assertEqual(restored.related_object_id, self.lieu.pk)
+
+    def testADeletedCategorieDeDossiersIsListedAndRestored(self):
+        categorie = CategorieDeDossiers.objects.create(
+            nom='live', etat=self.etat)
+        pk = categorie.pk
+        self.old_revision([('categoriededossiers', pk, snapshot(
+            'categoriededossiers', pk, app='dossiers', owner=self.user.pk,
+            etat=self.etat.pk, position=2, nom='ancienne',
+            search_vector=''))], app='dossiers')
+        categorie.delete()
+        self.run_import(model=['categoriededossiers'])
+        self.assertIn(str(pk), self.restore('dossiers.CategorieDeDossiers'))
+        self.restore('dossiers.CategorieDeDossiers', str(pk))
+        self.assertEqual(CategorieDeDossiers.objects.get(pk=pk).nom, 'ancienne')
+
+    def genre_snapshot(self, genre, parents, **extra):
+        return snapshot(
+            'genredoeuvre', genre.pk, nom='ancien', nom_pluriel='',
+            referent=False, parents=parents, owner=self.user.pk,
+            slug='ancien', **extra)
+
+    def testTheParentsOfAGenreBecomeRows(self):
+        parent = GenreDOeuvre.objects.create(nom='parent')
+        genre = GenreDOeuvre.objects.create(nom='enfant')
+        link = ParenteDeGenresDOeuvre.objects.create(
+            parent=parent, enfant=genre)
+        self.old_revision([(
+            'genredoeuvre', genre.pk, self.genre_snapshot(genre, [parent.pk]))])
+        self.run_import(model=['genredoeuvre'])
+        content = self.revisions_of(genre).get().content
+        self.assertEqual(
+            [(row['parent'], row['enfant']) for row in content['parentes_enfant']],
+            [(parent.pk, genre.pk)])
+        # The row takes the id of the live link, so that a revert keeps it.
+        self.assertEqual(content['parentes_enfant'][0]['pk'], link.pk)
+        self.assertNotIn('parents', content)
+        entry = self.log_of(genre).get()
+        self.assertFalse(entry.data['doubtful'])
+        self.assertEqual(entry.data['flags'], [])
+
+    def testAMissingParentOfAGenreMakesTheRevisionDoubtful(self):
+        parent = GenreDOeuvre.objects.create(nom='parent')
+        gone = GenreDOeuvre.objects.create(nom='disparu')
+        genre = GenreDOeuvre.objects.create(nom='enfant')
+        gone_pk = gone.pk
+        gone.delete()
+        self.old_revision([('genredoeuvre', genre.pk, self.genre_snapshot(
+            genre, [parent.pk, gone_pk]))])
+        self.run_import(model=['genredoeuvre'])
+        content = self.revisions_of(genre).get().content
+        self.assertEqual(
+            [row['parent'] for row in content['parentes_enfant']],
+            [parent.pk])
+        entry = self.log_of(genre).get()
+        self.assertTrue(entry.data['doubtful'])
+        self.assertEqual(
+            entry.data['doubtful_reasons'], ['unknown_row:parentes_enfant'])
+
+    def testADeletedGenreIsImportedWithItsParents(self):
+        parent = GenreDOeuvre.objects.create(nom='parent')
+        genre = GenreDOeuvre.objects.create(nom='enfant')
+        pk = genre.pk
+        self.old_revision([(
+            'genredoeuvre', pk, self.genre_snapshot(genre, [parent.pk]))])
+        genre.delete()
+        self.run_import(model=['genredoeuvre'])
+        self.assertIn(str(pk), self.restore('libretto.GenreDOeuvre'))
+        self.restore('libretto.GenreDOeuvre', str(pk))
+        self.assertEqual(
+            list(GenreDOeuvre.objects.get(pk=pk).parents.all()), [parent])

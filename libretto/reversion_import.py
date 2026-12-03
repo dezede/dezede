@@ -27,6 +27,8 @@ from django.utils import timezone
 from django.utils.encoding import is_protected_type
 from wagtail.models import ModelLogEntry, Revision
 
+from dezede.constants import LINKABLE_MODELS
+
 DOUBTFUL_MESSAGE = (
     'Cette version vient de l’ancien historique et elle est incomplète ou '
     'douteuse (%s). On peut la consulter et la comparer, mais pas la '
@@ -38,11 +40,14 @@ REASON_LABELS = {
     'deleted_unknown': 'lignes supprimées à une date inconnue',
     'unknown_row': 'lignes liées introuvables',
     'child_unreadable': 'lignes liées illisibles',
+    'lost:target': 'objet lié perdu ou non pris en charge',
 }
 
 
 def reason_label(reason):
-    return REASON_LABELS.get(reason.split(':')[0], reason)
+    # The full reason first: ``lost`` has a general label and special ones.
+    return REASON_LABELS.get(
+        reason, REASON_LABELS.get(reason.split(':')[0], reason))
 
 
 def doubtful_entry(revision_id):
@@ -149,6 +154,18 @@ def _change_text(change):
 # |                                    | old pupitre                        |
 # | content_type, object_id (Auteur,   | the oeuvre or source foreign key   |
 # |   ElementDeDistribution)           |                                    |
+# | parents (GenreDOeuvre)             | child rows (ParenteDeGenresDOeuvre)|
+# | object_id (Diapositive)            | related_object_id                  |
+# | content_type (Diapositive)         | the dossier types that were merged |
+# |                                    | into Dossier become dossier. A     |
+# |                                    | type a slide cannot link to now    |
+# |                                    | makes the revision doubtful        |
+#
+# The versions of the model that came before CaracteristiqueDeProgramme are
+# left out, see SKIPPED_MODELS.
+#
+# A snapshot with no field at all (a multi-table child whose parent row was
+# never recorded) is not a revision: it stays in the History as a log entry.
 RENAMES = {
     'evenement': {'notes': 'notes_publiques'},
     'individu': {'notes': 'notes_publiques'},
@@ -180,8 +197,73 @@ DROPPED = {
     'parentes', 'content_type', 'object_id', 'individus', 'ensembles',
     'pupitre', 'individus_cibles',
     'ancrage_debut', 'ancrage_fin', 'ancrage_naissance', 'ancrage_deces',
-    'ancrage_creation',
+    'ancrage_creation', 'parents',
 }
+
+# What a slide may link to, and the old models that became a Dossier.
+LINKABLE_LABELS = set(LINKABLE_MODELS.values())
+MERGED_INTO_DOSSIER = {'dossierdevenements', 'dossierdoeuvres',
+                       'dossierdesources'}
+
+
+def adapt_diapositive(ctx, fields):
+    fields = dict(fields)
+    if 'object_id' in fields:
+        fields['related_object_id'] = fields.pop('object_id')
+    try:
+        content_type = ContentType.objects.get_for_id(
+            fields.get('content_type'))
+    except ContentType.DoesNotExist:
+        ctx.flags.add('lost:target')
+        return fields
+    if (content_type.app_label == 'dossiers'
+            and content_type.model in MERGED_INTO_DOSSIER):
+        content_type = ContentType.objects.get_by_natural_key(
+            'dossiers', 'dossier')
+        fields['content_type'] = content_type.pk
+    if '%s.%s' % (content_type.app_label, content_type.model) \
+            not in LINKABLE_LABELS:
+        ctx.flags.add('lost:target')
+    return fields
+
+
+# Models whose old snapshots need more than a rename.
+ADAPTERS = {
+    'diapositive': adapt_diapositive,
+}
+
+
+# Old versions that are left out, by family: the label of the model in the
+# snapshot. Migration 0047 turned the rows of the predecessor model into rows
+# with new ids, so these versions point to ids that no longer exist. Imported,
+# they would look like deleted objects that ``restore_deleted`` could restore
+# as duplicates. Remove the entry to import them.
+SKIPPED_MODELS = {
+    'caracteristiquedeprogramme': 'libretto.caracteristiquedelementdeprogramme',
+}
+
+
+def skip_sql(family):
+    """(SQL condition, params) that keeps the versions that are imported."""
+    label = SKIPPED_MODELS.get(family)
+    if label is None:
+        return 'TRUE', []
+    return 'serialized_data NOT LIKE %s', ['%"model": "' + label + '"%']
+
+
+def count_skipped(family, names_cts):
+    cts = [names_cts[n] for n in FAMILIES[family]]
+    skip, params = skip_sql(family)
+    with connection.cursor() as cursor:
+        cursor.execute(
+            'SELECT count(*) FROM reversion_version WHERE content_type_id = '
+            'ANY(%s) AND NOT (' + skip + ')', [cts, *params])
+        return cursor.fetchone()[0]
+
+
+def is_skipped(family, raw):
+    label = SKIPPED_MODELS.get(family)
+    return label is not None and ('"model": "%s"' % label) in raw[:120]
 
 
 D = datetime.date
@@ -209,7 +291,7 @@ class Rel:
 
     def __init__(
             self, name, model, fk, *, modes, gfk=None, ids_key=None,
-            list_keys=(), other=None, nested=(), expand=None):
+            list_keys=(), other=None, nested=(), expand=None, check=False):
         self.name = name
         self.path = name
         self.model = model          # lower case model name of the rows
@@ -221,8 +303,13 @@ class Rel:
         self.other = other          # the other side on a synthesized row
         self.nested = nested
         self.expand = expand
+        self.check = check          # does a list row need its target to exist?
         for child in nested:
             child.path = '%s.%s' % (name, child.name)
+
+    def target(self):
+        """The model of the other side of a link row."""
+        return model_of(self.model)._meta.get_field(self.other).related_model
 
     def mode(self, when):
         for until, mode in self.modes:
@@ -299,6 +386,17 @@ RELS = {
     ),
 }
 RELS['audio'] = RELS['video'] = RELS['source']
+RELS['genredoeuvre'] = (
+    # A parent that was deleted since must not come back as a link.
+    Rel('parentes_enfant', 'parentedegenresdoeuvre', 'enfant',
+        list_keys=('parents',), other='parent', modes=LIST, check=True),
+)
+for _name in (
+        'etat', 'naturedelieu', 'saison', 'typedensemble',
+        'typedecaracteristiquedeprogramme',
+        'caracteristiquedeprogramme', 'typedesource', 'typedeparentedoeuvres',
+        'typedeparentedindividus', 'categoriededossiers', 'diapositive'):
+    RELS[_name] = ()
 
 FAMILIES = {
     'evenement': ('evenement',),
@@ -309,11 +407,26 @@ FAMILIES = {
     'lieu': ('lieu',),
     'ensemble': ('ensemble',),
     'source': ('source', 'audio', 'video'),
+    'etat': ('etat',),
+    'naturedelieu': ('naturedelieu',),
+    'saison': ('saison',),
+    'typedensemble': ('typedensemble',),
+    'typedecaracteristiquedeprogramme': ('typedecaracteristiquedeprogramme',),
+    'caracteristiquedeprogramme': ('caracteristiquedeprogramme',),
+    'typedesource': ('typedesource',),
+    'typedeparentedoeuvres': ('typedeparentedoeuvres',),
+    'typedeparentedindividus': ('typedeparentedindividus',),
+    'genredoeuvre': ('genredoeuvre',),
+    'categoriededossiers': ('categoriededossiers',),
+    'diapositive': ('diapositive',),
 }
+
+# The app of the models that are not in libretto.
+APP_OF = {'categoriededossiers': 'dossiers', 'diapositive': 'dezede'}
 
 
 def model_of(name):
-    return apps.get_model('libretto', name)
+    return apps.get_model(APP_OF.get(name, 'libretto'), name)
 
 
 def load_json(raw):
@@ -363,6 +476,7 @@ class Context:
         self.alive = {}      # (model name, pk) -> does the row still exist?
         self.lines = {}      # (model name, line pk) -> pks of cast rows
         self.live = {}       # (model name, pk) -> live row, or None
+        self.present = {}    # (model, pk) -> does the row exist?
         self.missing = defaultdict(set)
         self.dirty = False
 
@@ -403,6 +517,14 @@ class Context:
             self.dirty = True
             return []
         return self.lines[(name, line_pk)]
+
+    def exists(self, model, pk):
+        """Does the row exist? None until the batch has loaded it."""
+        if (model, pk) not in self.present:
+            self.missing['exists'].add((model, pk))
+            self.dirty = True
+            return None
+        return self.present[(model, pk)]
 
     def live_row(self, name, pk):
         if (name, pk) not in self.live:
@@ -625,6 +747,13 @@ def child_rows(ctx, rel, parent_pk, parent_fields, versions, claimed, key):
             if value is None:
                 continue
             for other in (value if isinstance(value, list) else [value]):
+                if rel.check:
+                    present = ctx.exists(rel.target(), other)
+                    if present is None:
+                        continue  # not loaded yet, the caller builds again
+                    if not present:
+                        ctx.flags.add('unknown_row:%s' % rel.path)
+                        continue
                 row = scalar(ctx, model, None, {
                     rel.fk: parent_pk, rel.other: other})
                 for nested in rel.nested:
@@ -642,6 +771,12 @@ def prescan(ctx, rels, parent_pk, parent_fields, versions, key):
                 ctx.timeline(rel.model, pk)
         elif mode == 'nested':
             ctx.line_rows(rel.model, parent_pk)
+        elif mode == 'list' and rel.check:
+            for list_key in rel.list_keys:
+                value = parent_fields.get(list_key)
+                for other in value if isinstance(value, list) else (
+                        [] if value is None else [value]):
+                    ctx.exists(rel.target(), other)
         elif mode == 'followed' and rel.nested:
             for pk, fields, _flag in versions.get(rel.model, ()):
                 if follows(rel, parent_pk, ctx, fields):
@@ -651,6 +786,8 @@ def prescan(ctx, rels, parent_pk, parent_fields, versions, key):
 def build_content(ctx, label, pk, fields, versions, key):
     """The content of the Wagtail revision."""
     model = model_of(label)
+    if label in ADAPTERS:
+        fields = ADAPTERS[label](ctx, fields)
     content = scalar(ctx, model, pk, fields, RENAMES.get(label))
     claimed = set()
     for lost_key in LOST_KEYS.get(label, ()):
@@ -739,10 +876,12 @@ def pk_models(family, names_cts):
     names = {names_cts[n]: n for n in FAMILIES[family]}
     order = {n: i for i, n in enumerate(FAMILIES[family])}
     with_history = set()
+    skip, skip_params = skip_sql(family)
     with connection.cursor() as cursor:
         cursor.execute(
             'SELECT DISTINCT object_id, content_type_id FROM reversion_version'
-            ' WHERE content_type_id = ANY(%s)', [list(names)])
+            ' WHERE content_type_id = ANY(%s) AND ' + skip,
+            [list(names), *skip_params])
         for object_id, ct in cursor.fetchall():
             pk = int(object_id)
             with_history.add(pk)
@@ -882,6 +1021,14 @@ def resolve_missing(ctx, names_cts):
         live[name].add(pk)
     for name, pks in live.items():
         load_live_rows(ctx, name, sorted(pks))
+    present = defaultdict(set)
+    for model, pk in missing['exists']:
+        present[model].add(pk)
+    for model, pks in present.items():
+        found = set(model._base_manager.filter(
+            pk__in=pks).values_list('pk', flat=True))
+        for pk in pks:
+            ctx.present[(model, pk)] = pk in found
     return True
 
 
@@ -898,6 +1045,8 @@ def read_batch(ctx, family, batch, pk_model, names_cts):
     bad_children = Counter()
     for revision_id, ct, object_id, object_repr, raw in rows:
         name = ct_names[ct]
+        if name in FAMILIES[family] and is_skipped(family, raw):
+            continue
         pk, fields, flag = read_snapshot(raw)
         is_parent = name in FAMILIES[family]
         if pk is None:
@@ -935,6 +1084,11 @@ def read_batch(ctx, family, batch, pk_model, names_cts):
                 slot['flags'].add(flag)
         result = []
         for revision_id, slot in merged.items():
+            if not slot.get('fields', True):
+                # Nothing to rebuild a revision from: today's values would
+                # be a lie.
+                del slot['fields']
+                slot['bad'] = 'empty_snapshot'
             date, user_id, comment = revisions[revision_id]
             entry = {
                 'pk': pk, 'label': label, 'revision_id': revision_id,
@@ -1238,11 +1392,12 @@ def finish_objects(ctx, entries_by_pk, existing, types, stats):
 def pending(family, names_cts, pks):
     """The objects that still have old revisions to import, and the others."""
     cts = [names_cts[n] for n in FAMILIES[family]]
+    skip, skip_params = skip_sql(family)
     with connection.cursor() as cursor:
         cursor.execute(
             'SELECT object_id, count(DISTINCT revision_id) FROM '
-            'reversion_version WHERE content_type_id = ANY(%s) '
-            'GROUP BY object_id', [cts])
+            'reversion_version WHERE content_type_id = ANY(%s) AND ' + skip
+            + ' GROUP BY object_id', [cts, *skip_params])
         total = {int(o): n for o, n in cursor.fetchall()}
     done = Counter()
     for object_id in ModelLogEntry.objects.filter(
@@ -1275,6 +1430,8 @@ def import_family(
     pks, stats['objects_done'] = pending(family, names_cts, pks)
     user_ids = set(get_user_model().objects.values_list('pk', flat=True))
     stats['objects'] = len(pks)
+    if family in SKIPPED_MODELS:
+        stats['skipped:predecessor_model'] = count_skipped(family, names_cts)
     stats['deleted_objects'] = len([pk for pk in pks if pk not in existing])
     # Each batch commits on its own, so an interrupted run can be resumed. A
     # dry run wraps everything in one transaction and rolls it back.

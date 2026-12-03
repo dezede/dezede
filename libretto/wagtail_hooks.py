@@ -217,7 +217,9 @@ class ReversionImportFormatter(LogFormatter):
 
     def format_message(self, log_entry):
         data = log_entry.data
-        if data.get('snapshot_unreadable'):
+        if data.get('reason') == 'empty_snapshot':
+            note = ', version vide'
+        elif data.get('snapshot_unreadable'):
             note = ', version illisible'
         elif data.get('doubtful'):
             note = ', douteuse'
