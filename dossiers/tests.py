@@ -7,6 +7,7 @@ from django.contrib.auth.models import Permission
 from django.test import TransactionTestCase, override_settings
 from django.db.models.fields.files import FieldFile
 from django.urls import reverse
+from wagtail.models import ModelLogEntry
 
 from libretto.models import (
     Etat, Evenement, GenreDOeuvre, Lieu, NatureDeLieu, Oeuvre, Source, TypeDeSource,
@@ -444,6 +445,31 @@ class DossierWagtailConversionTestCase(DossierFixtureMixin, TransactionTestCase)
         self.assertFalse(dossier.oeuvres.exists())
         self.assertFalse(dossier.sources.exists())
 
+    def test_conversions_save_a_revision_and_a_log_entry(self):
+        self.client.post(self.url('convert_static'))
+        revision = self.refreshed().latest_revision
+        self.assertEqual(revision.user, self.user)
+        self.assertEqual(len(revision.content['dossierevenement_set']), 1)
+        entry = ModelLogEntry.objects.get(
+            object_id=str(self.dossier.pk), action='dossiers.convert_to_static')
+        self.assertEqual(entry.revision, revision)
+        self.assertEqual(entry.user, self.user)
+
+        self.client.post(self.url('convert_dynamic'))
+        revision = self.refreshed().latest_revision
+        self.assertEqual(revision.content['dossierevenement_set'], [])
+        entry = ModelLogEntry.objects.get(
+            object_id=str(self.dossier.pk),
+            action='dossiers.convert_to_dynamic')
+        self.assertEqual(entry.revision, revision)
+
+    def test_history_shows_the_conversions(self):
+        self.client.post(self.url('convert_static'))
+        response = self.client.get(reverse(
+            'wagtailsnippets_dossiers_dossier:history',
+            args=(self.dossier.pk,)))
+        self.assertContains(response, 'Converti en dossier statique')
+
     # -- Permissions ----------------------------------------------------------
 
     def test_conversion_is_scoped_to_the_owner(self):
@@ -474,9 +500,11 @@ class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
 
     CHOOSER_URL = '/wagtail-admin/dossiers/selection/oeuvres/'
 
-    def post_form(self, **extra):
-        """Posts the dossier edit form as the browser would, plus ``extra``."""
-        form = self.client.get(self.url('edit')).context['form']
+    def post_form(self, url=None, **extra):
+        """Posts the dossier edit form as the browser would, plus ``extra``.
+        ``url`` is the edit page by default."""
+        url = url or self.url('edit')
+        form = self.client.get(url).context['form']
         data = {name: value for name, value in form.initial.items()
                 if value is not None
                 and not isinstance(value, (list, FieldFile))}
@@ -487,7 +515,7 @@ class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
                      'dossieruser_set-MIN_NUM_FORMS': 0,
                      'dossieruser_set-MAX_NUM_FORMS': 1000})
         data.update(extra)
-        return self.client.post(self.url('edit'), data)
+        return self.client.post(url, data)
 
     def get_chooser_html(self, **params):
         response = self.client.get(self.CHOOSER_URL,
@@ -625,6 +653,52 @@ class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
         self.assertQuerySetEqual(dossier.filtre_sources.all(), [self.source])
         # The manual selection of sources is a different field.
         self.assertFalse(dossier.sources.exists())
+
+    def test_the_revision_holds_the_pending_changes(self):
+        # The bulk changes run after the form's own save. The revision that
+        # Wagtail's edit view takes next must still see them.
+        self.dossier.oeuvres.add(self.oeuvre)
+        self.post_form(**{
+            'selection_add_oeuvres': str(self.oeuvre_hors_criteres.pk),
+            'selection_remove_oeuvres': str(self.oeuvre.pk),
+        })
+        revision = self.refreshed().latest_revision
+        self.assertEqual(
+            [row['oeuvre'] for row in revision.content['dossieroeuvre_set']],
+            [self.oeuvre_hors_criteres.pk])
+
+    def test_the_revision_holds_the_editors(self):
+        response = self.post_form(**{
+            'dossieruser_set-TOTAL_FORMS': 1,
+            'dossieruser_set-0-user': self.user.pk,
+            'dossieruser_set-0-id': '',
+            'dossieruser_set-0-ORDER': 1,
+            'dossieruser_set-0-DELETE': '',
+        })
+        self.assertEqual(response.status_code, 302)
+        revision = self.refreshed().latest_revision
+        self.assertEqual(
+            [row['user'] for row in revision.content['dossieruser_set']],
+            [self.user.pk])
+
+    def test_reverting_restores_the_selection(self):
+        self.dossier.oeuvres.add(self.oeuvre)
+        self.post_form(titre='Premier')
+        premier = self.refreshed().latest_revision
+        self.post_form(**{
+            'titre': 'Second',
+            'selection_add_oeuvres': str(self.oeuvre_hors_criteres.pk),
+            'selection_remove_oeuvres': str(self.oeuvre.pk),
+        })
+        self.assertQuerySetEqual(self.refreshed().oeuvres.all(),
+                                 [self.oeuvre_hors_criteres])
+        response = self.post_form(reverse(
+            'wagtailsnippets_dossiers_dossier:revisions_revert',
+            args=(self.dossier.pk, premier.pk)))
+        self.assertEqual(response.status_code, 302)
+        dossier = self.refreshed()
+        self.assertQuerySetEqual(dossier.oeuvres.all(), [self.oeuvre])
+        self.assertIsNotNone(dossier.path.value)
 
     def test_saving_a_tree_selection(self):
         other = Lieu.objects.get(slug='paris')

@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
@@ -11,6 +12,7 @@ from wagtail import hooks
 from wagtail.admin.ui.tables import BaseColumn, TitleColumn
 from wagtail.admin.views.generic.base import WagtailAdminTemplateMixin
 from wagtail.admin.widgets import Button
+from wagtail.log_actions import log
 from wagtail.snippets.models import register_snippet
 from wagtail.snippets.views.snippets import SnippetViewSetGroup
 
@@ -27,6 +29,20 @@ from .models import CategorieDeDossiers, Dossier, SELECTION_FIELDS
 # of choices) as a checkbox multi-select; wire it here rather than on the model
 # to avoid a models <-> forms circular import (same pattern as libretto).
 Dossier.base_form_class = DossierWagtailForm
+
+
+ACTION_CONVERT_TO_STATIC = 'dossiers.convert_to_static'
+ACTION_CONVERT_TO_DYNAMIC = 'dossiers.convert_to_dynamic'
+
+
+@hooks.register('register_log_actions')
+def register_conversion_log_actions(actions):
+    actions.register_action(
+        ACTION_CONVERT_TO_STATIC, _('Converti en dossier statique'),
+        _('Dossier converti en dossier statique'))
+    actions.register_action(
+        ACTION_CONVERT_TO_DYNAMIC, _('Reconverti en dossier dynamique'),
+        _('Dossier reconverti en dossier dynamique'))
 
 
 @hooks.register('register_icons')
@@ -48,8 +64,9 @@ def get_changeable_dossier(user, pk):
 class DossierConversionView(WagtailAdminTemplateMixin, View):
     """Confirmation page + action for the static <-> dynamic conversions.
 
-    The behaviour itself lives on ``Dossier``; this only handles permissions,
-    the confirmation page and the messages.
+    The behaviour itself lives on ``Dossier``; this handles permissions, the
+    confirmation page, the messages and the revision. The revision is made
+    here because it needs the user, which the model methods do not know.
     """
     header_icon = 'folder-open'
     # All injected by ``DossierViewSet.get_conversion_view_kwargs()``.
@@ -88,7 +105,15 @@ class DossierConversionView(WagtailAdminTemplateMixin, View):
         return self.render_to_response(self.get_context_data())
 
     def post(self, request, *args, **kwargs):
-        self.convert()
+        # One transaction: a conversion never lands without its revision.
+        with transaction.atomic():
+            self.convert()
+            # ``clean=False``: a legacy dossier may fail validation, and the
+            # revision must record the state that was just written anyway.
+            revision = self.object.save_revision(
+                user=request.user, clean=False)
+            log(self.object, self.log_action, user=request.user,
+                revision=revision, content_changed=True)
         messages.success(request, self.success_message % self.object)
         return redirect(self.get_edit_url())
 
@@ -97,6 +122,7 @@ class ConvertToStaticView(DossierConversionView):
     page_title = _('Convertir en dossier statique')
     template_name = 'wagtailadmin/dossiers/dossier/convert_to_static.html'
     success_message = _('« %s » a été converti en dossier statique.')
+    log_action = ACTION_CONVERT_TO_STATIC
 
     def get(self, request, *args, **kwargs):
         if self.object.is_fully_static:
@@ -115,6 +141,7 @@ class ConvertToDynamicView(DossierConversionView):
     page_title = _('Reconvertir en dossier dynamique')
     template_name = 'wagtailadmin/dossiers/dossier/convert_to_dynamic.html'
     success_message = _('« %s » a été reconverti en dossier dynamique.')
+    log_action = ACTION_CONVERT_TO_DYNAMIC
 
     def convert(self):
         self.object.convert_to_dynamic()

@@ -34,7 +34,7 @@ from .base import (
     CommonModel, AutoriteModel, LOWER_MSG, PLURAL_MSG, calc_pluriel, SlugModel,
     UniqueSlugModel, CommonQuerySet, CommonManager, PublishedManager,
     PublishedQuerySet, CommonTreeManager, CommonTreeQuerySet, TypeDeParente,
-    SpaceTimeFields, NumberCharField,
+    SpaceTimeFields, NumberCharField, RevisionModel,
 )
 from common.utils.html import capfirst, hlp, href, cite, em
 from common.utils.text import str_list, str_list_w_last, to_roman, BiGrouper
@@ -62,7 +62,8 @@ class ParenteDeGenresDOeuvre(Model):
         unique_together = ('enfant', 'parent')
 
 
-class GenreDOeuvre(Indexed, ClusterableModel, CommonModel, SlugModel):
+class GenreDOeuvre(Indexed, ClusterableModel, RevisionModel, CommonModel,
+                   SlugModel):
     nom = CharField(_('nom'), max_length=255, help_text=LOWER_MSG, unique=True,
                     db_index=True)
     nom_pluriel = CharField(_('nom (au pluriel)'), max_length=430, blank=True,

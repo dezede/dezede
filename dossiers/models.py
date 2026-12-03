@@ -129,7 +129,8 @@ class DossierManager(CommonTreeManager, PublishedManager):
 #       ou par thème (ex: censure, livret, etc).
 
 
-class Dossier(Indexed, ClusterableModel, TreeModelMixin, PublishedModel):
+class Dossier(Indexed, ClusterableModel, TreeModelMixin, RevisionModel,
+              PublishedModel):
     categorie = ForeignKey(
         CategorieDeDossiers, null=True, blank=True,
         related_name='dossiers', verbose_name=_('catégorie'),

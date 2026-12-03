@@ -12,6 +12,7 @@ from django.db.models.signals import post_save
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from bs4 import BeautifulSoup
+from modelcluster.fields import ParentalKey
 from PIL import Image
 from wagtail.models import ModelLogEntry, Revision
 
@@ -21,9 +22,10 @@ from ..api.rest.serializers import (
 )
 from ..models import *
 from ..models.base import AutoriteModel, RevisionModel
+from ..models.oeuvre import ParenteDeGenresDOeuvre
 from afo.models import EvenementAFO, LieuAFO
 from dezede.models import Diapositive
-from dossiers.models import CategorieDeDossiers
+from dossiers.models import CategorieDeDossiers, Dossier
 
 
 __all__ = ('WagtailRevisionsTestCase',)
@@ -90,6 +92,11 @@ class WagtailRevisionsTestCase(TestCase):
                 related_object_id=lieu.pk, title='Diapositive test',
                 image=self._image(), opacity=Decimal('0.6'),
                 etat=etat),
+            GenreDOeuvre: GenreDOeuvre.objects.create(
+                nom='genre test', slug='genre-test'),
+            Dossier: Dossier.objects.create(
+                titre='Dossier test', slug='dossier-test',
+                presentation='<p>x</p>', etat=etat),
             EvenementAFO: EvenementAFO.objects.create(evenement=evenement),
             LieuAFO: LieuAFO.objects.create(lieu=lieu),
         }
@@ -239,6 +246,62 @@ class WagtailRevisionsTestCase(TestCase):
                 self.assertIsNotNone(model.objects.get(pk=obj.pk).path.value)
                 self.assertEqual(
                     list(model.objects.values_list('pk', flat=True)), order)
+
+    def testGenreRevisionHoldsItsParents(self):
+        genre = self.autres_objets[GenreDOeuvre]
+        parent = GenreDOeuvre.objects.create(nom='parent test', slug='parent')
+        ParenteDeGenresDOeuvre.objects.create(parent=parent, enfant=genre)
+        content = genre.save_revision().content
+        self.assertEqual(len(content['parentes_enfant']), 1)
+        self.assertEqual(content['parentes_enfant'][0]['parent'], parent.pk)
+
+    def testDossierRevisionHoldsEveryChildRelation(self):
+        dossier = self.autres_objets[Dossier]
+        dossier.editeurs_scientifiques.add(self.super)
+        for field, obj in (
+                ('lieux', self.objets[Lieu]),
+                ('individus', self.objets[Individu]),
+                ('ensembles', self.objets[Ensemble]),
+                ('genres', self.autres_objets[GenreDOeuvre]),
+                ('types_de_sources', self.autres_objets[TypeDeSource]),
+                ('saisons', self.autres_objets[Saison]),
+                ('filtre_oeuvres', self.objets[Oeuvre]),
+                ('filtre_sources', self.objets[Source]),
+                ('evenements', self.objets[Evenement]),
+                ('oeuvres', self.objets[Oeuvre]),
+                ('sources', self.objets[Source])):
+            getattr(dossier, field).add(obj)
+        content = dossier.save_revision().content
+        relations = [
+            rel.get_accessor_name()
+            for rel in Dossier._meta.related_objects
+            if isinstance(rel.field, ParentalKey)]
+        self.assertEqual(len(relations), 12)
+        for relation in relations:
+            with self.subTest(relation):
+                self.assertEqual(len(content[relation]), 1)
+
+    def testRestoringADossierRestoresItsSelectionAndKeepsItsPath(self):
+        dossier = self.autres_objets[Dossier]
+        lieu, oeuvre = self.objets[Lieu], self.objets[Oeuvre]
+        dossier.lieux.add(lieu)
+        revision = dossier.save_revision()
+        dossier.lieux.clear()
+        dossier.oeuvres.add(oeuvre)
+        autre = Dossier.objects.create(
+            titre='Autre dossier', slug='autre', presentation='x',
+            etat=self.etat)
+        order = list(Dossier.objects.values_list('pk', flat=True))
+
+        restored = revision.as_object()
+        restored.save()
+        dossier = Dossier.objects.get(pk=dossier.pk)
+        self.assertEqual(list(dossier.lieux.all()), [lieu])
+        self.assertFalse(dossier.oeuvres.exists())
+        self.assertIsNotNone(dossier.path.value)
+        self.assertEqual(
+            list(Dossier.objects.values_list('pk', flat=True)), order)
+        self.assertIsNotNone(Dossier.objects.get(pk=autre.pk).path.value)
 
     def testLatestRevisionIsNotAFormField(self):
         for model in {**self.objets, **self.autres_objets}:
