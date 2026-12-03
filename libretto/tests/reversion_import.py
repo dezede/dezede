@@ -19,10 +19,10 @@ from ..models import *
 from ..models.individu import Occupation
 from ..models.oeuvre import ParenteDeGenresDOeuvre
 from dezede.models import Diapositive
-from dossiers.models import CategorieDeDossiers, Dossier
+from dossiers.models import CategorieDeDossiers, Dossier, DossierLieu
 from ..reversion_import import (
-    ACTION_CREATE, ACTION_EDIT, ACTION_TODAY, canonical, doubtful_entry,
-    readable_comment,
+    ACTION_CREATE, ACTION_EDIT, ACTION_TODAY, Context, canonical,
+    doubtful_entry, readable_comment, scalar,
 )
 
 
@@ -944,12 +944,12 @@ class ReversionImportTestCase(TestCase):
     def testTheNewFamiliesAreChoicesOfTheCommand(self):
         for family in self.NEW_FAMILIES:
             self.run_import(model=[family], dry_run=True)
-        # Dossier is not imported yet.
         parser = Command().create_parser('manage.py', 'import_reversion_history')
         self.assertEqual(
             parser.parse_args(['--model', 'diapositive']).model, ['diapositive'])
-        with self.assertRaises(CommandError):
-            parser.parse_args(['--model', 'dossier'])
+        self.assertEqual(
+            parser.parse_args(['--model', 'dossier']).model, ['dossier'])
+        self.run_import(model=['dossier'], dry_run=True)
 
     def testAnEmptySnapshotStaysInTheHistoryWithoutARevision(self):
         type_ = TypeDeParenteDOeuvres.objects.create(
@@ -1123,3 +1123,223 @@ class ReversionImportTestCase(TestCase):
         self.restore('libretto.GenreDOeuvre', str(pk))
         self.assertEqual(
             list(GenreDOeuvre.objects.get(pk=pk).parents.all()), [parent])
+
+    # --- dossiers ----------------------------------------------------------
+
+    def make_source(self):
+        return Source.objects.create(
+            type=TypeDeSource.objects.create(nom='type test'),
+            titre='Source test', etat=self.etat)
+
+    def dossier_fields(self, **extra):
+        return {
+            'owner': self.user.pk, 'etat': self.etat.pk, 'categorie': None,
+            'parent': None, 'titre': 'ancien titre', 'titre_court': '',
+            'position': 1, 'slug': 'ancien-slug',
+            'date_publication': '2013-01-01', 'publications': '',
+            'developpements': '', 'presentation': 'ancienne présentation',
+            'contexte': '', 'sources_et_protocole': '', 'bibliographie': '',
+            'editeurs_scientifiques': [], **extra}
+
+    def event_dossier_fields(self, **extra):
+        return {
+            'debut': None, 'fin': None, 'circonstance': 'ancienne',
+            'lieux': [], 'oeuvres': [], 'evenements': [], 'ensembles': [],
+            'sources': [], 'saisons': [], 'individus': [], **extra}
+
+    def work_dossier_fields(self, **extra):
+        return {
+            'debut': None, 'fin': None, 'lieux': [], 'genres': [],
+            'oeuvres': [], 'ensembles': [], 'sources': [], 'individus': [],
+            **extra}
+
+    def new_era_dossier(self, pk, sub_model, base=None, sub=None):
+        """The two versions the old admin saved together after 2023."""
+        sub_fields = (
+            self.event_dossier_fields if sub_model == 'dossierdevenements'
+            else self.work_dossier_fields)(**(sub or {}))
+        return [
+            ('dossier', pk, snapshot(
+                'dossier', pk, app='dossiers', **self.dossier_fields(
+                    logo='dossiers/ancien.jpg', path='0001',
+                    search_vector='', **(base or {})))),
+            (sub_model, pk, snapshot(
+                sub_model, pk, app='dossiers', **sub_fields)),
+        ]
+
+    def rows(self, content, relation, key):
+        return sorted(row[key] for row in content[relation])
+
+    def testAnOldFlatDossierSnapshotIsMappedToTodaysFields(self):
+        dossier = Dossier.objects.create(titre='live', etat=self.etat)
+        individu = Individu.objects.create(nom='Un', etat=self.etat)
+        # The first snapshots have neither of these keys.
+        fields = {**self.dossier_fields(
+            contenu='ancien contenu', path='0002', level=0, lft=1, rght=2,
+            tree_id=3, search_vector=''),
+            **self.event_dossier_fields(
+                auteurs=[individu.pk], oeuvres=[self.oeuvre.pk],
+                lieux=[self.lieu.pk], evenements=[self.evenement.pk]),
+            'sources': 'ancien protocole'}
+        del fields['individus']
+        del fields['presentation'], fields['sources_et_protocole']
+        self.old_revision([('dossier', dossier.pk, snapshot(
+            'dossierdevenements', dossier.pk, app='dossiers', **fields))],
+            app='dossiers')
+        out = self.run_import(model=['dossier'])
+        content = self.revisions_of(dossier).get().content
+        self.assertEqual(content['presentation'], 'ancien contenu')
+        self.assertEqual(content['sources_et_protocole'], 'ancien protocole')
+        for key in ('contenu', 'auteurs', 'sources', 'oeuvres', 'path', 'level',
+                    'logo'):
+            self.assertNotIn(key, content)
+        self.assertEqual(json.loads(content['types_de_donnees']), ['evenements'])
+        self.assertEqual(
+            self.rows(content, 'dossierindividu_set', 'individu'),
+            [individu.pk])
+        self.assertEqual(
+            self.rows(content, 'dossierfiltreoeuvre_set', 'oeuvre'),
+            [self.oeuvre.pk])
+        self.assertEqual(
+            self.rows(content, 'dossierlieu_set', 'lieu'), [self.lieu.pk])
+        self.assertEqual(
+            self.rows(content, 'dossierevenement_set', 'evenement'),
+            [self.evenement.pk])
+        self.assertEqual(content['dossieroeuvre_set'], [])
+        entry = self.log_of(dossier).get()
+        self.assertFalse(entry.data['doubtful'])
+        self.assertIn('unknown_keys: 0', out)
+
+    def testAnEventDossierOfTheNewEraMergesItsTwoVersions(self):
+        dossier = Dossier.objects.create(titre='live', etat=self.etat)
+        source = self.make_source()
+        self.old_revision(self.new_era_dossier(
+            dossier.pk, 'dossierdevenements', sub=dict(
+                oeuvres=[self.oeuvre.pk], sources=[source.pk],
+                evenements=[self.evenement.pk], saisons=[],
+                lieux=[self.lieu.pk], circonstance='concert',
+                debut='2000-01-01')), app='dossiers')
+        self.run_import(model=['dossier'])
+        content = self.revisions_of(dossier).get().content
+        self.assertEqual(content['circonstance'], 'concert')
+        self.assertEqual(content['debut'], '2000-01-01')
+        self.assertEqual(content['image_couverture'], 'dossiers/ancien.jpg')
+        self.assertEqual(json.loads(content['types_de_donnees']), ['evenements'])
+        # The works and sources of an event dossier are filters.
+        self.assertEqual(
+            self.rows(content, 'dossierfiltreoeuvre_set', 'oeuvre'),
+            [self.oeuvre.pk])
+        self.assertEqual(
+            self.rows(content, 'dossierfiltresource_set', 'source'),
+            [source.pk])
+        self.assertEqual(
+            self.rows(content, 'dossierevenement_set', 'evenement'),
+            [self.evenement.pk])
+        # Relations that this kind never had are empty, not missing, so that
+        # a revert does not keep today's rows.
+        for relation in (
+                'dossieroeuvre_set', 'dossiersource_set', 'dossiergenre_set',
+                'dossiertypedesource_set'):
+            self.assertEqual(content[relation], [])
+        self.assertFalse(self.log_of(dossier).get().data['doubtful'])
+
+    def testAWorkDossierOfTheNewEraMapsItsRelations(self):
+        dossier = Dossier.objects.create(titre='live', etat=self.etat)
+        source = self.make_source()
+        genre = GenreDOeuvre.objects.create(nom='opéra')
+        self.old_revision(self.new_era_dossier(
+            dossier.pk, 'dossierdoeuvres', sub=dict(
+                oeuvres=[self.oeuvre.pk], sources=[source.pk],
+                genres=[genre.pk])), app='dossiers')
+        self.run_import(model=['dossier'])
+        content = self.revisions_of(dossier).get().content
+        self.assertEqual(json.loads(content['types_de_donnees']), ['oeuvres'])
+        self.assertEqual(
+            self.rows(content, 'dossieroeuvre_set', 'oeuvre'),
+            [self.oeuvre.pk])
+        self.assertEqual(
+            self.rows(content, 'dossierfiltresource_set', 'source'),
+            [source.pk])
+        self.assertEqual(
+            self.rows(content, 'dossiergenre_set', 'genre'), [genre.pk])
+        for relation in (
+                'dossierfiltreoeuvre_set', 'dossierevenement_set',
+                'dossiersource_set', 'dossiertypedesource_set',
+                'dossiersaison_set'):
+            self.assertEqual(content[relation], [])
+
+    def testRowsMadeFromAListAreWhatTheModelWouldSerialize(self):
+        self.assertEqual(
+            scalar(Context(), DossierLieu, None, {'dossier': 1, 'lieu': 2}),
+            {'pk': None, 'dossier': 1, 'lieu': 2})
+
+    def testMissingTargetsOfASelectionAreSkippedAndCounted(self):
+        dossier = Dossier.objects.create(titre='live', etat=self.etat)
+        gone = Oeuvre.objects.create(titre='disparue', etat=self.etat)
+        gone_pk = gone.pk
+        gone.delete()
+        self.old_revision(self.new_era_dossier(
+            dossier.pk, 'dossierdoeuvres', sub=dict(
+                oeuvres=[self.oeuvre.pk, gone_pk])), app='dossiers')
+        out = self.run_import(model=['dossier'])
+        content = self.revisions_of(dossier).get().content
+        self.assertEqual(
+            self.rows(content, 'dossieroeuvre_set', 'oeuvre'),
+            [self.oeuvre.pk])
+        entry = self.log_of(dossier).get()
+        self.assertFalse(entry.data['doubtful'])
+        self.assertIn('missing_target:dossieroeuvre_set', entry.data['flags'])
+        self.assertIn('skipped_missing_targets: 1\n', out)
+        self.assertIn('revisions_with_missing_targets: 1\n', out)
+        self.assertIn('would_be_newly_doubtful: 1\n', out)
+
+    def testAMissingParentMakesTheDossierRevisionDoubtful(self):
+        dossier = Dossier.objects.create(titre='live', etat=self.etat)
+        self.old_revision(self.new_era_dossier(
+            dossier.pk, 'dossierdevenements', base=dict(parent=99999)),
+            app='dossiers')
+        out = self.run_import(model=['dossier'])
+        entry = self.log_of(dossier).get()
+        self.assertEqual(entry.data['doubtful_reasons'], ['lost:parent'])
+        self.assertIsNotNone(entry.revision)
+        self.assertIn('doubtful:lost:parent: 1', out)
+
+    def deleted_dossier(self, parent):
+        dossier = Dossier.objects.create(
+            titre='à supprimer', slug='a-supprimer', etat=self.etat,
+            parent=parent)
+        pk = dossier.pk
+        self.old_revision(self.new_era_dossier(
+            pk, 'dossierdevenements', base=dict(
+                parent=parent.pk, titre='supprimé', slug='supprime',
+                presentation='texte'),
+            sub=dict(lieux=[self.lieu.pk])), app='dossiers')
+        dossier.delete()
+        return pk
+
+    def testADeletedDossierIsListedAndRestoredUnderItsParent(self):
+        parent = Dossier.objects.create(
+            titre='parent', slug='parent', etat=self.etat)
+        pk = self.deleted_dossier(parent)
+        out = self.run_import(model=['dossier'])
+        self.assertIn('deleted_objects: 1', out)
+        self.assertIn(str(pk), self.restore('dossiers.Dossier'))
+        self.restore('dossiers.Dossier', str(pk))
+        restored = Dossier.objects.get(pk=pk)
+        self.assertEqual(restored.titre, 'supprimé')
+        self.assertEqual(restored.parent, parent)
+        self.assertEqual(list(restored.lieux.all()), [self.lieu])
+        self.assertEqual(restored.types_de_donnees, ['evenements'])
+
+    def testADeletedDossierWhoseParentIsGoneIsNotRestoredAsAnOrphan(self):
+        parent = Dossier.objects.create(
+            titre='parent', slug='parent', etat=self.etat)
+        pk = self.deleted_dossier(parent)
+        parent.delete()
+        self.run_import(model=['dossier'])
+        self.assertEqual(
+            self.log_of(Dossier(pk=pk)).get().data['doubtful_reasons'],
+            ['lost:parent'])
+        with self.assertRaises(CommandError):
+            self.restore('dossiers.Dossier', str(pk))
+        self.assertFalse(Dossier.objects.filter(pk=pk).exists())

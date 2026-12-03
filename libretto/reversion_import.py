@@ -160,6 +160,16 @@ def _change_text(change):
 # |                                    | into Dossier become dossier. A     |
 # |                                    | type a slide cannot link to now    |
 # |                                    | makes the revision doubtful        |
+# | auteurs (Dossier)                  | individus                          |
+# | logo (Dossier)                     | image_couverture                   |
+# | contenu (Dossier)                  | presentation                       |
+# | sources, a text (Dossier)          | sources_et_protocole               |
+# | oeuvres, sources (event dossiers)  | filtre_oeuvres, filtre_sources     |
+# | sources (work dossiers)            | filtre_sources                     |
+# | path, level, lft, rght, tree_id    | dropped: the tree was rebuilt, an  |
+# |   (Dossier)                        | old path would corrupt it          |
+# | (none) (Dossier)                   | types_de_donnees, from the kind    |
+# | id lists (Dossier)                 | full child rows, one per id        |
 #
 # The versions of the model that came before CaracteristiqueDeProgramme are
 # left out, see SKIPPED_MODELS.
@@ -227,9 +237,58 @@ def adapt_diapositive(ctx, fields):
     return fields
 
 
+# How the old sub-models of Dossier map onto today's relations, by kind (the
+# CHILD_SPECS of dossiers migration 0017). A key that is not listed keeps its
+# name. There are no versions of the sources kind.
+DOSSIER_KINDS = {
+    'evenements': {'oeuvres': 'filtre_oeuvres', 'sources': 'filtre_sources'},
+    'oeuvres': {'sources': 'filtre_sources'},
+}
+
+
+def dossier_kind(fields):
+    """The kind of a dossier snapshot: only the sub-model's keys tell."""
+    if 'genres' in fields:
+        return 'oeuvres'
+    if any(key in fields for key in ('circonstance', 'evenements', 'saisons')):
+        return 'evenements'
+
+
+def adapt_dossier(ctx, fields):
+    fields = dict(fields)
+    if isinstance(fields.get('sources'), str):
+        # The protocol text. The relation of the same name is a list.
+        fields.setdefault('sources_et_protocole', fields.pop('sources'))
+    for old, new in (
+            ('contenu', 'presentation'), ('logo', 'image_couverture'),
+            ('auteurs', 'individus')):
+        if old in fields:
+            value = fields.pop(old)
+            fields.setdefault(new, value)
+    # Old tree paths are not today's format.
+    fields.pop('path', None)
+    kind = dossier_kind(fields)
+    if kind is None:
+        ctx.flags.add('lost:types_de_donnees')
+    else:
+        fields['types_de_donnees'] = [kind]
+        for old, new in DOSSIER_KINDS[kind].items():
+            if old in fields:
+                fields[new] = fields.pop(old)
+    model = model_of('dossier')
+    for name in ('parent', 'categorie', 'etat'):
+        pk = fields.get(name)
+        if pk is not None and ctx.exists(
+                model._meta.get_field(name).related_model, pk) is False:
+            # A revert would fail on the foreign key.
+            ctx.flags.add('lost:%s' % name)
+    return fields
+
+
 # Models whose old snapshots need more than a rename.
 ADAPTERS = {
     'diapositive': adapt_diapositive,
+    'dossier': adapt_dossier,
 }
 
 
@@ -303,7 +362,9 @@ class Rel:
         self.other = other          # the other side on a synthesized row
         self.nested = nested
         self.expand = expand
-        self.check = check          # does a list row need its target to exist?
+        # Does a list row need its target to exist? True: a missing target
+        # makes the revision doubtful. 'skip': the row is left out.
+        self.check = check
         for child in nested:
             child.path = '%s.%s' % (name, child.name)
 
@@ -391,6 +452,25 @@ RELS['genredoeuvre'] = (
     Rel('parentes_enfant', 'parentedegenresdoeuvre', 'enfant',
         list_keys=('parents',), other='parent', modes=LIST, check=True),
 )
+# The selections and filters of a dossier. A target that is gone is left out
+# of the list: the rest of the revision is still right.
+RELS['dossier'] = tuple(
+    Rel(model + '_set', model, 'dossier', list_keys=(key,), other=other,
+        modes=LIST, check='skip')
+    for model, key, other in (
+        ('dossieruser', 'editeurs_scientifiques', 'user'),
+        ('dossierlieu', 'lieux', 'lieu'),
+        ('dossierindividu', 'individus', 'individu'),
+        ('dossierensemble', 'ensembles', 'ensemble'),
+        ('dossiergenre', 'genres', 'genre'),
+        ('dossiertypedesource', 'types_de_sources', 'type_de_source'),
+        ('dossiersaison', 'saisons', 'saison'),
+        ('dossierfiltreoeuvre', 'filtre_oeuvres', 'oeuvre'),
+        ('dossierfiltresource', 'filtre_sources', 'source'),
+        ('dossierevenement', 'evenements', 'evenement'),
+        ('dossieroeuvre', 'oeuvres', 'oeuvre'),
+        ('dossiersource', 'sources', 'source'),
+    ))
 for _name in (
         'etat', 'naturedelieu', 'saison', 'typedensemble',
         'typedecaracteristiquedeprogramme',
@@ -419,14 +499,32 @@ FAMILIES = {
     'genredoeuvre': ('genredoeuvre',),
     'categoriededossiers': ('categoriededossiers',),
     'diapositive': ('diapositive',),
+    'dossier': ('dossier', 'dossierdevenements', 'dossierdoeuvres'),
 }
 
 # The app of the models that are not in libretto.
-APP_OF = {'categoriededossiers': 'dossiers', 'diapositive': 'dezede'}
+APP_OF = {'categoriededossiers': 'dossiers', 'diapositive': 'dezede',
+          'dossier': 'dossiers', 'dossierdevenements': 'dossiers',
+          'dossierdoeuvres': 'dossiers'}
+APP_OF.update({
+    name: 'dossiers' for name in (
+        'dossieruser', 'dossierlieu', 'dossierindividu', 'dossierensemble',
+        'dossiergenre', 'dossiertypedesource', 'dossiersaison',
+        'dossierfiltreoeuvre', 'dossierfiltresource', 'dossierevenement',
+        'dossieroeuvre', 'dossiersource')})
+
+# Content types whose model is gone, and the model that took their rows.
+# Their versions are read by content type, never through the model class.
+MERGED_MODELS = {'dossierdevenements': 'dossier', 'dossierdoeuvres': 'dossier'}
+
+
+def label_of(name):
+    """The model an object of this family name is made into today."""
+    return MERGED_MODELS.get(name, name)
 
 
 def model_of(name):
-    return apps.get_model(APP_OF.get(name, 'libretto'), name)
+    return apps.get_model(APP_OF.get(name, 'libretto'), label_of(name))
 
 
 def load_json(raw):
@@ -467,6 +565,7 @@ class Context:
         self._pupitre_partie = None
         self.flags = set()
         self.date = None
+        self.skipped_rows = 0
         self.started = timezone.now()
         self.reset_batch()
 
@@ -751,13 +850,22 @@ def child_rows(ctx, rel, parent_pk, parent_fields, versions, claimed, key):
                     present = ctx.exists(rel.target(), other)
                     if present is None:
                         continue  # not loaded yet, the caller builds again
+                    if not present and rel.check == 'skip':
+                        ctx.flags.add('missing_target:%s' % rel.path)
+                        ctx.skipped_rows += 1
+                        continue
                     if not present:
                         ctx.flags.add('unknown_row:%s' % rel.path)
                         continue
-                row = scalar(ctx, model, None, {
-                    rel.fk: parent_pk, rel.other: other})
-                for nested in rel.nested:
-                    row[nested.name] = []
+                if rel.nested:
+                    row = scalar(ctx, model, None, {
+                        rel.fk: parent_pk, rel.other: other})
+                    for nested in rel.nested:
+                        row[nested.name] = []
+                else:
+                    # What ``scalar`` gives for two foreign keys. A model per
+                    # row is too slow for a dossier with 29 000 works.
+                    row = {'pk': None, rel.fk: parent_pk, rel.other: other}
                 rows.append(row)
     return sort_rows(model, rows)
 
@@ -794,7 +902,8 @@ def build_content(ctx, label, pk, fields, versions, key):
         if fields.get(lost_key) is not None:
             ctx.flags.add('lost:ancrage')
     known = {f.name for f in model._meta.fields} | set(
-        RENAMES.get(label, ())) | DROPPED
+        RENAMES.get(label, ())) | DROPPED | {
+        key for rel in RELS[label] for key in rel.list_keys}
     for field_name in fields:
         if field_name not in known:
             ctx.unknown[(label, field_name)] += 1
@@ -858,6 +967,8 @@ def current_pks(family):
     """pk -> model name of the objects of a family that still exist."""
     pks = {}
     for name in FAMILIES[family]:
+        if name in MERGED_MODELS:
+            continue
         model = model_of(name)
         for pk in model._base_manager.values_list('pk', flat=True):
             pks[pk] = name
@@ -887,7 +998,7 @@ def pk_models(family, names_cts):
             with_history.add(pk)
             if pk not in existing and (
                     pk not in models or order[names[ct]] > order[models[pk]]):
-                models[pk] = names[ct]
+                models[pk] = label_of(names[ct])
     return models, set(existing), with_history
 
 
@@ -914,7 +1025,7 @@ def fetch(batch_pks, family, names_cts):
 
 def related_names(label, rels=None):
     names = set()
-    for rel in RELS[label] if rels is None else rels:
+    for rel in RELS[label_of(label)] if rels is None else rels:
         names.add(rel.model)
         names |= related_names(label, rel.nested)
     return names
@@ -925,8 +1036,11 @@ def content_type_ids(family):
     for name in FAMILIES[family]:
         names |= related_names(name)
     return {
-        name: ContentType.objects.get_for_model(
-            model_of(name), for_concrete_model=False).pk
+        name: (
+            ContentType.objects.get_or_create(
+                app_label=APP_OF[name], model=name)[0]
+            if name in MERGED_MODELS else ContentType.objects.get_for_model(
+                model_of(name), for_concrete_model=False)).pk
         for name in names
     }
 
@@ -1105,8 +1219,11 @@ def read_batch(ctx, family, batch, pk_model, names_cts):
         result.sort(key=lambda e: (e['date'], e['revision_id']))
         entries[pk] = result
     for entry, slot, versions, key in specs:
-        prescan(ctx, RELS[entry['label']], entry['pk'], slot['fields'],
-                versions, key)
+        fields = slot['fields']
+        if entry['label'] in ADAPTERS:
+            ctx.flags = set()  # the build collects the flags again
+            fields = ADAPTERS[entry['label']](ctx, fields)
+        prescan(ctx, RELS[entry['label']], entry['pk'], fields, versions, key)
     resolve_missing(ctx, names_cts)
     todo = specs
     for _round in range(4):
@@ -1117,6 +1234,7 @@ def read_batch(ctx, family, batch, pk_model, names_cts):
             ctx.flags = entry['flags']
             ctx.date = key[0].date()
             ctx.dirty = False
+            ctx.skipped_rows = 0
             try:
                 entry['content'] = build_content(
                     ctx, entry['label'], entry['pk'], slot['fields'],
@@ -1124,6 +1242,7 @@ def read_batch(ctx, family, batch, pk_model, names_cts):
             except Exception as e:  # keep the change in the History list
                 entry['content'] = None
                 entry['reason'] = 'build_error:%s' % type(e).__name__
+            entry['skipped_rows'] = ctx.skipped_rows
             if ctx.dirty:
                 again.append(spec)
                 continue
@@ -1274,6 +1393,16 @@ def write_batch(
                 content=entry['content']))
             entry['revision'] = revisions[-1]
     Revision.objects.bulk_create(revisions, batch_size=200)
+    if revisions:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                'SELECT sum(length(content::text)), max(length(content::text))'
+                ' FROM wagtailcore_revision WHERE id = ANY(%s)',
+                [[r.pk for r in revisions]])
+            total, largest = cursor.fetchone()
+        stats['content_bytes'] += total
+        stats['largest_revision_bytes'] = max(
+            stats['largest_revision_bytes'], largest)
     logs = []
     for entry, first in new:
         user_id = entry['user_id'] if entry['user_id'] in user_ids else None
@@ -1295,6 +1424,19 @@ def write_batch(
             stats['log_only:%s' % entry['reason']] += 1
         else:
             stats['revisions'] += 1
+            stats['child_rows'] += sum(
+                len(v) for v in entry['content'].values()
+                if isinstance(v, list))
+        if any(f.startswith('missing_target:') for f in entry['flags']):
+            # Left out of the lists, so the revision is not doubtful. The
+            # second count is what the doubtful count would be otherwise.
+            stats['skipped_missing_targets'] += entry.get('skipped_rows', 0)
+            stats['revisions_with_missing_targets'] += 1
+            for flag in entry['flags']:
+                if flag.startswith('missing_target:'):
+                    stats[flag] += 1
+            if not entry['reasons']:
+                stats['would_be_newly_doubtful'] += 1
         if 'content_from_live' in entry['flags']:
             stats['content_from_live'] += 1
         if entry['reasons']:

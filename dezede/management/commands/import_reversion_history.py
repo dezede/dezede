@@ -9,7 +9,8 @@ class Command(BaseCommand):
     help = (
         'Imports the old django-reversion history of the models that have '
         'Wagtail revisions (authority records, lookup tables, dossier '
-        'categories, slides) as Wagtail revisions, with a log entry each. '
+        'categories, slides, dossiers) as Wagtail revisions, with a log entry '
+        'each. '
         'It can be run again: versions already imported are skipped.'
     )
 
@@ -17,7 +18,8 @@ class Command(BaseCommand):
         parser.add_argument(
             '--model', action='append', choices=sorted(ri.FAMILIES),
             help='Only this model (repeatable), by lower case name. Source '
-                 'includes Audio and Video. Default: all of them.')
+                 'includes Audio and Video, dossier the three old dossier models. '
+                 'Default: all of them.')
         parser.add_argument(
             '--sample', type=int, metavar='N',
             help='Only N objects per model, always the same ones.')
