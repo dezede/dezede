@@ -26,13 +26,15 @@ class PasswordResetSharedEmailTestCase(TestCase):
         # Guards the test below: it only means something if the table
         # enforces unique e-mails, as production does.
         with self.assertRaises(IntegrityError), transaction.atomic():
-            EmailAddress.objects.create(user=self.other, email=self.email)
+            EmailAddress.objects.create(
+                user=self.other, email=self.email, verified=True)
 
     def test_reset_with_email_owned_by_another_user(self):
         response = self.client.post(
             reverse('account_reset_password'), {'email': self.email})
 
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(len(mail.outbox), 2)
+        # allauth now only mails the verified owner of the address.
+        self.assertEqual(len(mail.outbox), 1)
         self.assertFalse(
             EmailAddress.objects.filter(user=self.other).exists())
