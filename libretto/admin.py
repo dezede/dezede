@@ -510,6 +510,10 @@ class CommonAdmin(CustomBaseModelAdmin, ModelAdmin):
         super(CommonAdmin, self).save_model(request, obj, form, change)
 
     def save_formset(self, request, form, formset, change):
+        if formset.instance.pk is None:
+            # Formset imbriqué dont le parent n'a pas été enregistré
+            # (par exemple un nouvel élément supprimé).
+            return
         instances = formset.save(commit=False)
         for instance in instances:
             if hasattr(instance, 'owner') and instance.owner is None:
