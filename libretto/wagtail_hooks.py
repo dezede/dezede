@@ -26,14 +26,14 @@ from wagtail_linksnippet.richtext_utils import (
     make_editor_js, register_model_feature_)
 
 from common.utils.text import capfirst
-from dezede.views import CommonIndexView
-from libretto.autocomplete import autocomplete_charfield
-from libretto.models.base import CommonModel
-from libretto.reversion_import import (
+from dezede.reversion_history import (
     ACTION_CREATE, ACTION_EDIT, ACTION_TODAY, doubtful_entry,
     doubtful_message,
     reason_label, readable_comment,
 )
+from dezede.views import CommonIndexView
+from libretto.autocomplete import autocomplete_charfield
+from libretto.models.base import CommonModel
 
 from .forms import (
     IndividuForm, OeuvreForm, SourceForm, PartieForm, SaisonForm, LieuForm,

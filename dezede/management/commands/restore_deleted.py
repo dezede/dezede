@@ -7,7 +7,7 @@ from modelcluster.fields import ParentalKey
 from modelcluster.models import get_all_child_relations
 from wagtail.models import ModelLogEntry, Revision, RevisionMixin
 
-from libretto.reversion_import import doubtful_entry, doubtful_message
+from dezede.reversion_history import doubtful_entry, doubtful_message
 
 
 class Command(BaseCommand):

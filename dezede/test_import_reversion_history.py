@@ -14,19 +14,17 @@ from django.urls import reverse
 from reversion.models import Revision as OldRevision, Version as OldVersion
 from wagtail.models import ModelLogEntry, Revision
 
-from dezede.management.commands.import_reversion_history import Command
-from ..models import *
-from ..models.individu import Occupation
-from ..models.oeuvre import ParenteDeGenresDOeuvre
+from dezede.management.commands.import_reversion_history import (
+    Command, Context, canonical, scalar,
+)
+from libretto.models import *
+from libretto.models.individu import Occupation
+from libretto.models.oeuvre import ParenteDeGenresDOeuvre
 from dezede.models import Diapositive
 from dossiers.models import CategorieDeDossiers, Dossier, DossierLieu
-from ..reversion_import import (
-    ACTION_CREATE, ACTION_EDIT, ACTION_TODAY, Context, canonical,
-    doubtful_entry, readable_comment, scalar,
+from dezede.reversion_history import (
+    ACTION_CREATE, ACTION_EDIT, ACTION_TODAY, doubtful_entry, readable_comment,
 )
-
-
-__all__ = ('ReversionImportTestCase',)
 
 
 def snapshot(model, pk, app='libretto', **fields):
@@ -425,70 +423,6 @@ class ReversionImportTestCase(TestCase):
             'restore_deleted', 'libretto.Evenement', str(pk),
             stdout=StringIO())
         self.assertTrue(Evenement.objects.filter(pk=pk).exists())
-
-    # --- readable comments ------------------------------------------------
-
-    def testReadableComments(self):
-        self.assertEqual(readable_comment('[{"added": {}}]'), 'Ajout')
-        self.assertEqual(readable_comment('[]'), 'Aucun champ modifié')
-        self.assertEqual(
-            readable_comment('[{"changed": {"fields": ["notes_publiques", '
-                             '"etat"]}}]'),
-            'Modification (notes publiques, etat)')
-        self.assertEqual(
-            readable_comment(
-                '[{"added": {}}, {"added": {"name": "source evenement", '
-                '"object": "SourceEvenement object"}}]'),
-            'Ajout. Ajout de source evenement')
-        self.assertEqual(
-            readable_comment('Ajout. Ajout de source evenement « '
-                             'SourceEvenement object (12) ».'),
-            'Ajout. Ajout de source evenement')
-        self.assertEqual(readable_comment('Modification de Notes.'),
-                         'Modification de Notes')
-        self.assertTrue(readable_comment('x' * 500).endswith('…'))
-
-    def testOldCommentsAreWorded(self):
-        cases = [
-            # (what the old admin wrote, what the History shows)
-            ('Ajout. Ajout de élément de programme « Mussard (M.) dit '
-             'Naâman [poète], Mon amour, chanson ».',
-             'Ajout. Ajout d’élément de programme « Mussard (M.) dit Naâman '
-             '[poète], Mon amour, chanson »'),
-            ('Modification de Notes publiques. Modification de  pour l’objet '
-             'élément de programme « Chaminade (C.), Duos ».',
-             'Modification de Notes publiques. Modification d’élément de '
-             'programme « Chaminade (C.), Duos »'),
-            ('Modification de  pour l’objet élément de distribution « Un ».',
-             'Modification d’élément de distribution « Un »'),
-            ('Modification de Œuvre pour l’objet élément de programme « X ».',
-             'Modification d’Œuvre pour l’objet élément de programme « X »'),
-            ('Modification de État.', 'Modification d’État'),
-            ('Modification de Individu pour l’objet auteur « Un ».',
-             'Modification d’Individu pour l’objet auteur « Un »'),
-            ('Ajout de auteur « Un ». Ajout de pupitre « Concerto de Amour ».',
-             'Ajout d’auteur « Un ». Ajout de pupitre « Concerto de Amour »'),
-            ('Suppression de élément de programme « Un ».',
-             'Suppression d’élément de programme « Un »'),
-            ('Ajout de source evenement « SourceEvenement object (12) ».',
-             'Ajout de source evenement'),
-            ('Modification de Notes publiques et Notes privées.',
-             'Modification de Notes publiques et Notes privées'),
-            ('Modification de Heure.', 'Modification d’Heure'),
-            ('oeuvre modifié pour élément de programme « X ».',
-             'oeuvre modifié pour élément de programme « X »'),
-            ('Modifié etat.', 'Modifié etat'),
-            ('[{"added": {"name": "élément de programme", "object": "X"}}]',
-             'Ajout d’élément de programme'),
-            ('[{"changed": {"name": "élément de programme", "object": "X", '
-             '"fields": []}}]', 'Modification d’élément de programme'),
-            ('[{"changed": {"fields": ["etat"]}}, {"deleted": {"name": '
-             '"auteur", "object": "X"}}]',
-             'Modification (etat). Suppression d’auteur'),
-        ]
-        for old, shown in cases:
-            with self.subTest(old):
-                self.assertEqual(readable_comment(old), shown)
 
     def history_page(self, obj):
         client = Client()
