@@ -2,3 +2,4 @@ from .register import RegisterTestCase
 from .password_reset import PasswordResetSharedEmailTestCase
 from .signup_email import SignupTakenEmailTestCase
 from .api import UserSerializerTestCase
+from .email_confirm import EmailConfirmLinkTestCase
