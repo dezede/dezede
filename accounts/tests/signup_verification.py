@@ -1,10 +1,36 @@
 from django.contrib.auth.models import Group, Permission
 from django.test import TestCase
+from django.urls import reverse
 
 from ..models import HierarchicUser
 
 
-__all__ = ('HasPermGateTestCase',)
+__all__ = ('SignupVerificationSentTestCase', 'HasPermGateTestCase')
+
+
+class SignupVerificationSentTestCase(TestCase):
+    def test_signup_lands_on_verification_sent(self):
+        mentor = HierarchicUser.objects.create_user(
+            'mentor', 'a@b.com', 'empty')
+        mentor.willing_to_be_mentor = True
+        mentor.save()
+        group = Group.objects.create(name='test')
+        response = self.client.post(reverse('account_signup'), {
+            'first_name': 'This-Is',
+            'last_name': 'A-Test',
+            'email': 'c@d.com',
+            'username': 'this-is-a-test',
+            'password1': 'empty-password',
+            'password2': 'empty-password',
+            'mentor': mentor.pk,
+            'groups': [group.pk],
+        })
+        self.assertRedirects(
+            response, reverse('account_email_verification_sent'),
+            fetch_redirect_response=False)
+        response = self.client.get(response.url)
+        self.assertTemplateUsed(response, 'account/verification_sent.html')
+        self.assertTemplateNotUsed(response, 'account/account_inactive.html')
 
 
 class HasPermGateTestCase(TestCase):

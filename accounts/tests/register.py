@@ -1,4 +1,5 @@
-from allauth.account.models import EmailConfirmation
+import re
+
 from django.contrib.auth.models import Group, Permission
 from django.core import mail
 from django.urls import reverse
@@ -57,9 +58,14 @@ class RegisterTestCase(CommonTestCase):
 
         # Does the same as opening both mails and clicking on links.
         # New user mail:
+        # HMAC keys are not stored in the database, so read it from the mail.
+        confirmation_mail, = [
+            m for m in mail.outbox if m.to == [user_data['email']]]
+        key_match = re.search(
+            r'/confirmation-email/(?P<key>[-:\w]+)/', confirmation_mail.body)
+        self.assertIsNotNone(key_match)
         activation_url = reverse(
-            'account_confirm_email',
-            args=[EmailConfirmation.objects.get().key])
+            'account_confirm_email', args=[key_match.group('key')])
         self.assertURL(activation_url, follow=True)
         new_user = get_new_user()
         self.assertTrue(new_user.is_active)
