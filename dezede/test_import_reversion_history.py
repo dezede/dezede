@@ -852,6 +852,14 @@ class ReversionImportTestCase(TestCase):
         self.assertIsNone(other.latest_revision)
         self.assertIn('wagtail_revisions_kept: 1', out.getvalue())
 
+    def testOnlyARealRunAsksForAVacuum(self):
+        self.old_revision(self.old_event())
+        self.assertNotIn('VACUUM', self.run_import(
+            model=['evenement'], dry_run=True))
+        self.assertIn('VACUUM (ANALYZE)', self.run_import(model=['evenement']))
+        self.assertNotIn('VACUUM', self.run_import(reset=True, dry_run=True))
+        self.assertIn('VACUUM (ANALYZE)', self.run_import(reset=True))
+
     # --- the lookup tables, dossier categories and slides ------------------
 
     NEW_FAMILIES = (

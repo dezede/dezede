@@ -1566,13 +1566,22 @@ def reset_imported(dry_run=False):
     return counts
 
 
+# A real run adds or deletes up to a gigabyte of rows. Postgres reuses the
+# space of deleted rows and updates its query statistics only after a vacuum.
+VACUUM_NOTE = (
+    'Now run VACUUM (ANALYZE) wagtailcore_revision, '
+    'wagtailcore_modellogentry;'
+)
+
+
 class Command(BaseCommand):
     help = (
         'Imports the old django-reversion history of the models that have '
         'Wagtail revisions (authority records, lookup tables, dossier '
         'categories, slides, dossiers) as Wagtail revisions, with a log entry '
         'each. '
-        'It can be run again: versions already imported are skipped.'
+        'It can be run again: versions already imported are skipped. '
+        'After a real run, vacuum the two tables it fills.'
     )
 
     def add_arguments(self, parser):
@@ -1609,6 +1618,8 @@ class Command(BaseCommand):
                 self.stdout.write(f'  {key}: {value}')
             if dry_run:
                 self.stdout.write(self.style.WARNING('Dry run: rolled back.'))
+            else:
+                self.stdout.write(self.style.WARNING(VACUUM_NOTE))
             return
         started = time.monotonic()
         self.last_line = 0
@@ -1642,3 +1653,5 @@ class Command(BaseCommand):
             total[family] = stats
         if dry_run:
             self.stdout.write(self.style.WARNING('Dry run: rolled back.'))
+        else:
+            self.stdout.write(self.style.WARNING(VACUUM_NOTE))
