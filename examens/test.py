@@ -27,6 +27,18 @@ class HTMLAnnotatedCharListTestCase(TestCase):
             '<p><span class="sc"><b>b</b></span>labl<i></i><i>a</i></p>')
 
 
+    def test_annotate_next_to_other_elements(self):
+        for html, start, end, expected in (
+            ('<p>ab<i>c</i>d</p>', 2, 3, '<p>ab<i><x>c</x></i>d</p>'),
+            ('<p>c<i>d</i></p>', 0, 1, '<p><x>c</x><i>d</i></p>'),
+            ('<p>a<i>b</i>c</p>', 0, 3, '<p><x>a<i>b</i>c</x></p>'),
+        ):
+            with self.subTest(html=html):
+                annotated = HTMLAnnotatedCharList(html)
+                annotated.annotate(start, end, '<x>', '</x>')
+                self.assertEqual(str(annotated), expected)
+
+
 class AnnotatedDiffTestCase(TestCase):
     def assertScore(self, a, b, score):
         self.assertEqual(round(AnnotatedDiff(a, b).get_score() * 20), score)
