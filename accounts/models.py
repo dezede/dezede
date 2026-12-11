@@ -164,6 +164,22 @@ class HierarchicUser(Indexed, TreeModelMixin, AbstractUser):
     def email_link(self):
         return href(f'mailto:{self.email}', self.email)
 
+    # Users pick their own groups at signup and can self-activate by e-mail,
+    # so permissions only count once a mentor's grant has set is_staff.
+    def has_perm(self, perm, obj=None):
+        if self.is_active and self.is_superuser:
+            return True
+        if not self.is_staff:
+            return False
+        return super().has_perm(perm, obj)
+
+    def has_module_perms(self, app_label):
+        if self.is_active and self.is_superuser:
+            return True
+        if not self.is_staff:
+            return False
+        return super().has_module_perms(app_label)
+
     def dossiers_edites(self):
         return apps.get_model('dossiers.Dossier').objects.filter(
             editeurs_scientifiques=self
