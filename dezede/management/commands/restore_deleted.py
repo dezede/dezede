@@ -3,11 +3,11 @@ from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.core.management import BaseCommand, CommandError
 from django.db import DatabaseError, connection, transaction
-from modelcluster.fields import ParentalKey
 from modelcluster.models import get_all_child_relations
 from wagtail.models import ModelLogEntry, Revision, RevisionMixin
 
 from dezede.reversion_history import doubtful_entry, doubtful_message
+from libretto.models.base import missing_targets
 
 
 class Command(BaseCommand):
@@ -76,7 +76,7 @@ class Command(BaseCommand):
                 + doubtful_message(doubtful) +
                 ' Choose another one with --revision.')
 
-        missing = self.missing_targets(
+        missing = missing_targets(
             source.content_type.model_class(), source.content)
         if missing:
             raise CommandError(
@@ -117,37 +117,6 @@ class Command(BaseCommand):
         obj.latest_revision = None
         self.free_row_ids(obj)
         return obj
-
-    def missing_targets(self, model, content):
-        """
-        The linked objects that no longer exist. ``from_serializable_data``
-        would quietly empty those links, losing data.
-        """
-        wanted = {}
-        empty = []
-
-        def walk(model, row):
-            for field in model._meta.concrete_fields:
-                if (not field.many_to_one or field.primary_key
-                        or isinstance(field, ParentalKey)):
-                    continue
-                value = row.get(field.name)
-                if value is not None:
-                    wanted.setdefault(field.related_model, set()).add(value)
-                elif not field.null:
-                    # Old snapshots from before the field existed.
-                    empty.append(f'{model._meta.label}.{field.name} is empty')
-            for rel in get_all_child_relations(model):
-                for child in row.get(rel.get_accessor_name(), ()):
-                    walk(rel.related_model, child)
-        walk(model, content)
-        missing = sorted(set(empty))
-        for target, pks in wanted.items():
-            found = set(target._base_manager.filter(
-                pk__in=pks).values_list('pk', flat=True))
-            missing += [
-                f'{target._meta.label} {pk}' for pk in sorted(pks - found)]
-        return missing
 
     def free_row_ids(self, obj):
         """

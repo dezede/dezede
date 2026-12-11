@@ -33,7 +33,7 @@ from dezede.reversion_history import (
 )
 from dezede.views import CommonIndexView
 from libretto.autocomplete import autocomplete_charfield
-from libretto.models.base import CommonModel
+from libretto.models.base import CommonModel, gone_targets
 
 from .forms import (
     IndividuForm, OeuvreForm, SourceForm, PartieForm, SaisonForm, LieuForm,
@@ -263,25 +263,46 @@ def register_reversion_log_actions(actions):
             {'label': '%s (ancien historique)' % verb, 'verb': verb}))
 
 
+GONE_LINKS_MESSAGE = _(
+    'Cette version renvoie à des objets supprimés depuis (%s). On peut la '
+    'consulter et la comparer, mais pas la restaurer.'
+)
+
+
 class RefuseDoubtfulRevisionMixin:
     """
-    A revision imported from the old history may be incomplete. It can be
-    viewed and compared, but not restored: that would silently delete rows.
+    A revision imported from the old history may be incomplete, and a revision
+    may link to objects deleted since. It can be viewed and compared, but not
+    restored: that would silently delete rows or links.
     """
     @cached_property
     def doubtful(self):
         return doubtful_entry(self.revision_id)
 
+    @cached_property
+    def refusal(self):
+        """The message that says why the revision cannot be restored."""
+        if self.doubtful:
+            return doubtful_message(self.doubtful)
+        gone = gone_targets(
+            self.revision.content_type.model_class(), self.revision.content)
+        if gone:
+            names = ', '.join(
+                f'{target._meta.verbose_name} {pk}'
+                for target, pk in gone[:8])
+            return GONE_LINKS_MESSAGE % (names + (' …' if len(gone) > 8 else ''))
+        return None
+
     def get(self, request, *args, **kwargs):
         response = super().get(request, *args, **kwargs)
-        if self.doubtful:
+        if self.refusal:
             # After Wagtail's own warning: on a phone the menu button hides
             # the beginning of the first message.
-            messages.error(request, doubtful_message(self.doubtful))
+            messages.error(request, self.refusal)
         return response
 
     def post(self, request, *args, **kwargs):
-        if not self.doubtful:
+        if not self.refusal:
             return super().post(request, *args, **kwargs)
         response = self.get(request, *args, **kwargs)
         response.status_code = 403
@@ -289,7 +310,7 @@ class RefuseDoubtfulRevisionMixin:
 
     def _get_action_menu(self):
         menu = super()._get_action_menu()
-        if self.doubtful:
+        if self.refusal:
             # No "save" button on a version that cannot be restored.
             menu.menu_items = []
             menu.default_item = None

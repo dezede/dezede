@@ -1,6 +1,7 @@
 from collections import OrderedDict
 import datetime
 import re
+from copy import deepcopy
 from math import ceil
 
 from django.conf import settings
@@ -24,6 +25,7 @@ from wagtail.admin.panels import (
     FieldPanel, ObjectList, TabbedInterface,
     extract_panel_definitions_from_model_class,
 )
+from modelcluster.fields import ParentalKey
 from modelcluster.models import get_all_child_relations
 from wagtail.models import RevisionMixin
 from wagtail.search.index import AutocompleteField, Indexed, SearchField
@@ -323,6 +325,70 @@ def keep_absent_values(new, live, content):
                     child, live_children[child.pk], rows[child.pk])
 
 
+def _foreign_key_rows(model, row):
+    """
+    Yields ``(row_model, row, field)`` for each plain foreign key of a
+    serialized object and of its child rows. Many-to-many links and generic
+    links are not covered.
+    """
+    if not isinstance(row, dict):
+        return
+    for field in model._meta.concrete_fields:
+        if (field.many_to_one and not field.primary_key
+                and not isinstance(field, ParentalKey)):
+            yield model, row, field
+    for rel in get_all_child_relations(model):
+        for child in row.get(rel.get_accessor_name(), ()):
+            yield from _foreign_key_rows(rel.related_model, child)
+
+
+def gone_targets(model, content):
+    """
+    The linked objects that no longer exist, as ``(model, pk)`` pairs.
+    ``from_serializable_data`` cannot rebuild a foreign key that is not
+    CASCADE, SET_NULL or DO_NOTHING when its target is gone.
+    """
+    wanted = {}
+    for _model, row, field in _foreign_key_rows(model, content):
+        value = row.get(field.name)
+        if value is not None:
+            wanted.setdefault(field.related_model, set()).add(value)
+    gone = []
+    for target, pks in wanted.items():
+        found = set(target._base_manager.filter(
+            pk__in=pks).values_list('pk', flat=True))
+        gone += [(target, pk) for pk in sorted(pks - found)]
+    return gone
+
+
+def missing_targets(model, content):
+    """
+    The linked objects that no longer exist or that a snapshot leaves empty
+    though the field is required, as text. ``from_serializable_data`` would
+    quietly empty those links, losing data.
+    """
+    empty = {
+        f'{row_model._meta.label}.{field.name} is empty'
+        for row_model, row, field in _foreign_key_rows(model, content)
+        # Old snapshots from before the field existed.
+        if row.get(field.name) is None and not field.null}
+    return sorted(empty) + [
+        f'{target._meta.label} {pk}' for target, pk in gone_targets(
+            model, content)]
+
+
+def without_gone_links(model, content):
+    """A copy of ``content`` where the links to gone objects are empty."""
+    gone = {(target, pk) for target, pk in gone_targets(model, content)}
+    if not gone:
+        return content
+    content = deepcopy(content)
+    for _model, row, field in _foreign_key_rows(model, content):
+        if (field.related_model, row.get(field.name)) in gone:
+            row[field.name] = None
+    return content
+
+
 class RevisionModel(RevisionMixin, Model):
     """Gives Wagtail revisions that survive the deletion of the object."""
 
@@ -339,7 +405,9 @@ class RevisionModel(RevisionMixin, Model):
 
     def with_content_json(self, content):
         # Wagtail's documented override point. See keep_absent_values.
-        obj = super().with_content_json(content)
+        # Emptied links keep a revision to a deleted object readable.
+        obj = super().with_content_json(
+            without_gone_links(type(self), content))
         keep_absent_values(obj, self, content)
         return obj
 

@@ -211,6 +211,62 @@ class DiapositiveViewSetTestCase(TestCase):
             if 'FROM "libretto_individu"' in query['sql']]
         self.assertLessEqual(len(individu_queries), 1)
 
+    def _revisions_with_a_deleted_image(self):
+        image_a = self._image()
+        diapositive = self._diapositive()
+        diapositive.image = image_a
+        diapositive.save()
+        first = diapositive.save_revision(clean=False)
+        diapositive.image = self._image()
+        diapositive.save()
+        diapositive.save_revision(clean=False)
+        image_a.delete()
+        return diapositive, first
+
+    def _url(self, name, *args):
+        return reverse(
+            f'wagtailsnippets_dezede_diapositive:{name}', args=args)
+
+    def testAVersionWithADeletedImageCanBeRevertedAndCompared(self):
+        diapositive, first = self._revisions_with_a_deleted_image()
+        for url in (
+                self._url('revisions_revert', diapositive.pk, first.pk),
+                self._url(
+                    'revisions_compare', diapositive.pk, first.pk, 'latest')):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 200)
+
+    def testAVersionWithADeletedImageCannotBeRestored(self):
+        diapositive, first = self._revisions_with_a_deleted_image()
+        image_b = diapositive.image
+        url = self._url('revisions_revert', diapositive.pk, first.pk)
+        response = self.client.get(url)
+        self.assertContains(response, 'objets supprimés depuis (image ')
+        self.assertContains(response, 'pas la restaurer')
+        self.assertNotContains(response, 'action-save')
+
+        response = self.client.post(url, self._data())
+        self.assertEqual(response.status_code, 403)
+        diapositive.refresh_from_db()
+        self.assertEqual(diapositive.image, image_b)
+
+    def testAVersionWhoseLinksExistCanBeRestored(self):
+        diapositive = self._diapositive()
+        first = diapositive.save_revision(clean=False)
+        diapositive.title = 'Autre titre'
+        diapositive.save()
+        diapositive.save_revision(clean=False)
+        url = self._url('revisions_revert', diapositive.pk, first.pk)
+        response = self.client.get(url)
+        self.assertNotContains(response, 'pas la restaurer')
+        self.assertContains(response, 'action-save')
+
+        data = {**self._data(), 'image': diapositive.image.pk}
+        response = self.client.post(url, data)
+        self.assertEqual(response.status_code, 302)
+        diapositive.refresh_from_db()
+        self.assertEqual(diapositive.title, 'Titre test')
+
 
 class LinkedObjectTypeSelectTestCase(SimpleTestCase):
     def testItsScriptCannotBeClosedByItsData(self):
