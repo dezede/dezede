@@ -29,64 +29,64 @@ class HTMLAnnotatedCharListTestCase(TestCase):
 
 class AnnotatedDiffTestCase(TestCase):
     def assertScore(self, a, b, score):
-        self.assertEqual(AnnotatedDiff(a, b).get_score(), score)
+        self.assertEqual(round(AnnotatedDiff(a, b).get_score() * 20), score)
 
     def test_perfect_score(self):
         self.assertScore(
             'abcdefghijklmnopqrstuvwxyz',
             'abcdefghijklmnopqrstuvwxyz',
-            '20/20')
+            20)
 
     def test_score_missing_char(self):
         self.assertScore(
             'bcdefghijklmnopqrstuvwxyz',
             'abcdefghijklmnopqrstuvwxyz',
-            '16/20')
+            16)
         self.assertScore(
             'abcdefghijklmnopqrstuvwxy',
             'abcdefghijklmnopqrstuvwxyz',
-            '16/20')
+            16)
         self.assertScore(
             'abcdefghijklnopqrstuvwxyz',
             'abcdefghijklmnopqrstuvwxyz',
-            '16/20')
+            16)
 
     def test_score_missing_diacritic(self):
         self.assertScore(
             'abcdefghijklmnopqrstuvwxyz',
             'âbcdefghijklmnopqrstuvwxyz',
-            '18/20')
+            18)
         self.assertScore(
             'abcdefghijklmnopqrstuvwxyz',
             'abcdéfghijklmnopqrstuvwxyz',
-            '18/20')
+            18)
         self.assertScore(
             'abcdefghijklmnopqrstuvwxyz',
             'abcdefghïjklmnopqrstuvwxyz',
-            '18/20')
+            18)
 
         # Missing several diacritics
         self.assertScore(
             'abcdefghijklmnopqrstuvwxyz',
             'âbcdéfghïjklmnopqrstuvwxyz',
-            '15/20')
+            15)
 
     def test_score_extra_diacritic(self):
         self.assertScore(
             'âbcdefghijklmnopqrstuvwxyz',
             'abcdefghijklmnopqrstuvwxyz',
-            '18/20')
+            18)
         self.assertScore(
             'abcdéfghijklmnopqrstuvwxyz',
             'abcdefghijklmnopqrstuvwxyz',
-            '18/20')
+            18)
         self.assertScore(
             'abcdefghïjklmnopqrstuvwxyz',
             'abcdefghijklmnopqrstuvwxyz',
-            '18/20')
+            18)
 
         # Multiple extra diacritics
         self.assertScore(
             'âbcdéfghïjklmnopqrstuvwxyz',
             'abcdefghijklmnopqrstuvwxyz',
-            '15/20')
+            15)
