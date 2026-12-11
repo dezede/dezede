@@ -10,6 +10,8 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from PIL import Image
+from wagtail.images.models import Image as WagtailImage
+from wagtail.models import Collection
 from wagtail.admin.panels import MultiFieldPanel
 from wagtail.snippets.models import get_snippet_models
 
@@ -30,6 +32,9 @@ class DiapositiveViewSetTestCase(TestCase):
         settings.enable()
         self.addCleanup(settings.disable)
 
+        # The test database may have no root collection, which images need.
+        if Collection.get_first_root_node() is None:
+            Collection.add_root(name='Root')
         self.client.force_login(get_user_model().objects.create_superuser(
             'super', 's@x.fr', 'pw'))
         self.etat = Etat.objects.create(nom='test public', public=True)
@@ -38,21 +43,62 @@ class DiapositiveViewSetTestCase(TestCase):
     def _image(self, width=40, height=30):
         content = BytesIO()
         Image.new('RGB', (width, height)).save(content, 'PNG')
-        return SimpleUploadedFile(
-            'diapositive.png', content.getvalue(), 'image/png')
+        return WagtailImage.objects.create(
+            title='diapositive', width=width, height=height,
+            file=SimpleUploadedFile(
+                'diapositive.png', content.getvalue(), 'image/png'))
 
     def _diapositive(self, **kwargs):
+        kwargs = {'title': 'Titre test', **kwargs}
         return Diapositive.objects.create(
             content_type=ContentType.objects.get_for_model(Individu),
-            related_object_id=self.individu.pk, title='Titre test',
+            related_object_id=self.individu.pk,
             image=self._image(), etat=self.etat, **kwargs)
 
-    def testASlideWithoutCropGetsTheWholeImage(self):
-        self.assertEqual(self._diapositive().cropping, '0,0,40,30')
+    def testTheImageWidthIsFullByDefault(self):
+        self.assertEqual(self._diapositive().image_width, 'full')
 
-    def testAGivenCropIsKept(self):
-        diapositive = self._diapositive(cropping='5,5,25,20')
-        self.assertEqual(diapositive.cropping, '5,5,25,20')
+    def testAFullSlideFillsTheWholeSliderWidth(self):
+        diapositive = self._diapositive()
+        self.assertEqual(
+            [diapositive.rendition_lg().filter_spec,
+             diapositive.rendition_md().filter_spec,
+             diapositive.rendition_sm().filter_spec],
+            ['fill-1140x450-c100', 'fill-940x450-c100', 'fill-720x450-c100'])
+
+    def testAHalfSlideFillsHalfOfTheSliderWidth(self):
+        diapositive = self._diapositive(image_width='half')
+        self.assertEqual(
+            [diapositive.rendition_lg().filter_spec,
+             diapositive.rendition_md().filter_spec,
+             diapositive.rendition_sm().filter_spec],
+            ['fill-570x450-c100', 'fill-470x450-c100', 'fill-360x450-c100'])
+
+    def testTheRenditionHasTheRequestedSize(self):
+        diapositive = self._diapositive(image_width='half')
+        diapositive.image = self._image(1200, 900)
+        rendition = diapositive.rendition_lg()
+        self.assertEqual((rendition.width, rendition.height), (570, 450))
+
+    def testTheHomePageShowsTheThreeRenditions(self):
+        diapositive = self._diapositive()
+        response = self.client.get(reverse('home'))
+        self.assertEqual(response.status_code, 200)
+        for rendition in (diapositive.rendition_lg(), diapositive.rendition_md(),
+                          diapositive.rendition_sm()):
+            self.assertContains(response, f'<img src="{rendition.url}" />')
+
+    def testTheHomePageLoadsTheRenditionsOnce(self):
+        # Render once so that the renditions exist, then count.
+        for number in range(3):
+            self._diapositive(title=f'Titre {number}')
+        self.client.get(reverse('home'))
+        with CaptureQueriesContext(connection) as queries:
+            self.client.get(reverse('home'))
+        rendition_queries = [
+            query for query in queries.captured_queries
+            if 'FROM "wagtailimages_rendition"' in query['sql']]
+        self.assertEqual(len(rendition_queries), 1)
 
     def testTheContentIsGroupedInSections(self):
         content = Diapositive.edit_handler.children[0]
@@ -88,7 +134,8 @@ class DiapositiveViewSetTestCase(TestCase):
             'objet_individu': self.individu.pk,
             'title': 'Titre test',
             'text_align': 'text-left',
-            'image': self._image(),
+            'image': self._image().pk,
+            'image_width': 'full',
             'image_align': 'text-right',
             'opacity': '0.6',
             'position': 0,
@@ -102,7 +149,7 @@ class DiapositiveViewSetTestCase(TestCase):
             self.fail(response.context['form'].errors.as_text())
         diapositive = Diapositive.objects.get()
         self.assertEqual(diapositive.content_object, self.individu)
-        self.assertEqual(diapositive.cropping, '0,0,40,30')
+        self.assertEqual(diapositive.image_width, 'full')
 
     def testTheListShowsTheSlide(self):
         self._diapositive()
@@ -146,47 +193,6 @@ class DiapositiveViewSetTestCase(TestCase):
         snippets_with_a_link = {
             model for model in get_snippet_models() if hasattr(model, 'link')}
         self.assertEqual(snippets_with_a_link, linkable)
-
-    def testABadCropIsRefused(self):
-        for cropping in ('abc', '10,20', '5,5,5,5', '0,0,100,100', '30,0,10,20'):
-            with self.subTest(cropping):
-                data = self._data()
-                data['cropping'] = cropping
-                response = self.client.post(
-                    reverse('wagtailsnippets_dezede_diapositive:add'), data)
-                self.assertEqual(response.status_code, 200)
-                self.assertIn('cropping', response.context['form'].errors)
-        self.assertFalse(Diapositive.objects.exists())
-
-    def testAValidCropIsKeptAndTidied(self):
-        data = self._data()
-        data['cropping'] = '5, 5,25,20'
-        response = self.client.post(
-            reverse('wagtailsnippets_dezede_diapositive:add'), data)
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(Diapositive.objects.get().cropping, '5,5,25,20')
-
-    def _edit(self, diapositive, **changes):
-        data = {**self._data(), **changes}
-        data = {key: value for key, value in data.items() if value is not None}
-        return self.client.post(reverse(
-            'wagtailsnippets_dezede_diapositive:edit', args=(diapositive.pk,)),
-            data)
-
-    def testReplacingTheImageResetsTheCrop(self):
-        diapositive = self._diapositive(cropping='5,5,25,20')
-        response = self._edit(
-            diapositive, image=self._image(60, 50), cropping='5,5,25,20')
-        self.assertEqual(response.status_code, 302)
-        diapositive.refresh_from_db()
-        self.assertEqual(diapositive.cropping, '0,0,60,50')
-
-    def testKeepingTheImageKeepsTheCrop(self):
-        diapositive = self._diapositive(cropping='5,5,25,20')
-        response = self._edit(diapositive, image=None, cropping='5,5,25,20')
-        self.assertEqual(response.status_code, 302)
-        diapositive.refresh_from_db()
-        self.assertEqual(diapositive.cropping, '5,5,25,20')
 
     def testTheListDoesNotQueryEachLinkedObject(self):
         for number in range(3):

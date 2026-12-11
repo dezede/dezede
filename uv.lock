@@ -411,7 +411,6 @@ dependencies = [
     { name = "django-el-pagination" },
     { name = "django-filter" },
     { name = "django-grappelli" },
-    { name = "django-image-cropping" },
     { name = "django-redis" },
     { name = "django-reversion" },
     { name = "django-rq" },
@@ -465,7 +464,6 @@ requires-dist = [
     { name = "django-el-pagination", specifier = "==4.1.2" },
     { name = "django-filter", specifier = "==25.1" },
     { name = "django-grappelli", specifier = "==3.0.9" },
-    { name = "django-image-cropping", specifier = "==1.7.0" },
     { name = "django-redis", specifier = "==6.0.0" },
     { name = "django-reversion", specifier = "==6.0.0" },
     { name = "django-rq", specifier = "==3.1.0" },
@@ -653,18 +651,6 @@ source = { registry = "https://git.noripyt.com/api/v4/groups/55/-/packages/pypi/
 sdist = { url = "https://files.pythonhosted.org/packages/ac/f1/a5b8313c9b026c5cea3d07f4bd3cb08fe841da56a7e163cc9340ea23c427/django-grappelli-3.0.9.tar.gz", hash = "sha256:377626f576a331d0ce3317d2f716cfa902c3c15fb87556479d241188330a71d6", size = 11062367, upload-time = "2024-04-25T09:38:25.279Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7e/41/94cb03a6c77163609573d5975b08f7432a9b0611f61d6dd33e1fff58875a/django_grappelli-3.0.9-py2.py3-none-any.whl", hash = "sha256:4a7c0fef6688e25966912570a6649ff9df78f94016da19d07dfc7b2611ee3689", size = 1823469, upload-time = "2024-04-25T09:38:30.543Z" },
-]
-
-[[package]]
-name = "django-image-cropping"
-version = "1.7"
-source = { registry = "https://git.noripyt.com/api/v4/groups/55/-/packages/pypi/simple" }
-dependencies = [
-    { name = "django-appconf" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/af/f1/fabd56516baf0efe5db723c61b0ede674367a13ce991568c1a4608eac9dc/django-image-cropping-1.7.tar.gz", hash = "sha256:971d1a92c9ef14f1bf95996dd4eeed0a00dbb2221bfa762290d9525696243232", size = 32945, upload-time = "2022-02-08T09:07:17.449Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/2a/28/c2ce1794282fc7aee6118ac1b39057952a9b8dd17406dcd23d0b77ea3ca7/django_image_cropping-1.7-py3-none-any.whl", hash = "sha256:429ad2c3ccad5ddeb079fbee24dc1536105b3e9d30beb53d1446fd560da04d5b", size = 43884, upload-time = "2022-02-08T09:07:15.822Z" },
 ]
 
 [[package]]

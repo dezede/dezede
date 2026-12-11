@@ -3,13 +3,11 @@ from decimal import Decimal
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import (
-    CharField, FloatField, ImageField, DecimalField, BooleanField, ForeignKey, Model, OneToOneField,
-    PositiveIntegerField, PositiveSmallIntegerField, Max, CASCADE)
+    CharField, FloatField, DecimalField, BooleanField, ForeignKey, Model, OneToOneField,
+    PositiveIntegerField, PositiveSmallIntegerField, Max, CASCADE, PROTECT)
 from django.utils.functional import classproperty
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
-from easy_thumbnails.files import get_thumbnailer
-from image_cropping import ImageRatioField
 from wagtail.admin.panels import FieldPanel, FieldRowPanel, MultiFieldPanel
 from wagtail.search.index import AutocompleteField, Indexed, SearchField
 from accounts.models import _get_valid_modelnames_func
@@ -52,10 +50,18 @@ class Diapositive(Indexed, RevisionModel, PublishedModel):
         _('cadre derrière le texte'), default=False,
         help_text=_('Ajoute un cadre semi-transparent derrière le texte '
                     'pour faciliter la lecture.'))
-    image = ImageField(_('image'), upload_to='accueil')
-    cropping = ImageRatioField(
-        'image', '450x450', free_crop=True, size_warning=True,
-        verbose_name=_('découpage de l’image'))
+    image = ForeignKey(
+        'wagtailimages.Image', on_delete=PROTECT, related_name='+',
+        verbose_name=_('image'),
+        help_text=_('Le cadrage se règle avec la zone d’intérêt, sur la page '
+                    'de modification de l’image elle-même.'))
+    IMAGE_WIDTH_CHOICES = (
+        ('full', _('Toute la diapositive')),
+        ('half', _('Moitié de la diapositive')),
+    )
+    image_width = CharField(
+        _('largeur de l’image'), max_length=4, choices=IMAGE_WIDTH_CHOICES,
+        default='full')
     image_align = CharField(_('alignement de l’image'), max_length=11,
                             choices=ALIGNEMENT_CHOICES, default='text-right')
     OPACITIES = [(Decimal(str(k)), v) for k, v in (
@@ -86,8 +92,8 @@ class Diapositive(Indexed, RevisionModel, PublishedModel):
             FieldRowPanel(['text_align', 'text_background']),
         ], heading=_('Texte')),
         MultiFieldPanel([
-            'image', 'cropping',
-            FieldRowPanel(['image_align', 'opacity']),
+            'image',
+            FieldRowPanel(['image_width', 'image_align', 'opacity']),
         ], heading=_('Arrière-plan')),
         'position',
     ]
@@ -110,9 +116,6 @@ class Diapositive(Indexed, RevisionModel, PublishedModel):
     SLIDER_MD_WIDTH = 940
     SLIDER_SM_WIDTH = 720
     SLIDER_HEIGHT = 450
-    SLIDER_LG_RATIO = SLIDER_LG_WIDTH / SLIDER_HEIGHT
-    SLIDER_MD_RATIO = SLIDER_MD_WIDTH / SLIDER_HEIGHT
-    SLIDER_SM_RATIO = SLIDER_SM_WIDTH / SLIDER_HEIGHT
 
     class Meta(PublishedModel.Meta):
         verbose_name = _('diapositive')
@@ -122,65 +125,25 @@ class Diapositive(Indexed, RevisionModel, PublishedModel):
     def __str__(self):
         return self.title
 
-    def save(self, *args, **kwargs):
-        # The home page cuts every slide with this crop and fails on an empty
-        # one: an empty crop, as left by a new image or by a form that cleared
-        # it, means the whole image.
-        if not self.cropping and self.image:
-            self.cropping = f'0,0,{self.image.width},{self.image.height}'
-        super().save(*args, **kwargs)
+    def rendition(self, slider_width):
+        width = slider_width // 2 if self.image_width == 'half' else slider_width
+        return self.image.get_rendition(f'fill-{width}x{self.SLIDER_HEIGHT}-c100')
 
-    def box(self, slider_ratio):
-        x1, y1, x2, y2 = map(int, self.cropping.split(','))
-        w, h = self.size(slider_ratio, scale_down=False)
-        x1 += ((x2 - x1) - w) // 2
-        return ','.join(map(str, (x1, y1, x1 + w, y1 + h)))
+    def rendition_lg(self):
+        return self.rendition(self.SLIDER_LG_WIDTH)
 
-    def size(self, slider_ratio, scale_down=True):
-        x1, y1, x2, y2 = map(int, self.cropping.split(','))
-        w = x2 - x1
-        h = y2 - y1
-        if scale_down and h > self.SLIDER_HEIGHT:
-            w = w * self.SLIDER_HEIGHT // h
-            h = self.SLIDER_HEIGHT
-        if w / h > slider_ratio:
-            w = int(h * slider_ratio)
-        return w, h
+    def rendition_md(self):
+        return self.rendition(self.SLIDER_MD_WIDTH)
 
-    def box_lg(self):
-        return self.box(self.SLIDER_LG_RATIO)
-
-    def box_md(self):
-        return self.box(self.SLIDER_MD_RATIO)
-
-    def box_sm(self):
-        return self.box(self.SLIDER_SM_RATIO)
-
-    def size_lg(self):
-        return self.size(self.SLIDER_LG_RATIO)
-
-    def size_md(self):
-        return self.size(self.SLIDER_MD_RATIO)
-
-    def size_sm(self):
-        return self.size(self.SLIDER_SM_RATIO)
-
-    def thumbnail_instance(self, size=None, box=None):
-        if size is None:
-            size = (150, 150)
-        if box is None:
-            box = self.cropping
-        return get_thumbnailer(self.image).get_thumbnail({
-            'size': size,
-            'box': box,
-        })
+    def rendition_sm(self):
+        return self.rendition(self.SLIDER_SM_WIDTH)
 
     def thumbnail(self):
-        thumbnail_instance = self.thumbnail_instance()
+        rendition = self.image.get_rendition('max-150x150')
         return mark_safe(
-            f'<img src="{thumbnail_instance.url}" '
-            f'style="width: {thumbnail_instance.width}; '
-            f'height: {thumbnail_instance.height};" />'
+            f'<img src="{rendition.url}" '
+            f'style="width: {rendition.width}px; '
+            f'height: {rendition.height}px;" />'
         )
     thumbnail.short_description = _('miniature')
 

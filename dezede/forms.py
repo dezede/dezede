@@ -1,9 +1,7 @@
 import json
-import re
 
 from django.apps import apps
 from django.contrib.contenttypes.models import ContentType
-from django.core.exceptions import ValidationError
 from django.forms import ModelChoiceField, Select
 from django.utils.safestring import mark_safe
 from django.utils.text import capfirst
@@ -13,8 +11,6 @@ from wagtail.snippets.widgets import AdminSnippetChooser
 
 from .constants import LINKABLE_MODELS
 
-CROP_PATTERN = re.compile(r'\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*')
-
 # What makes a JSON text unsafe inside a <script> tag.
 SCRIPT_ESCAPES = {
     ord('<'): '\\u003C', ord('>'): '\\u003E', ord('&'): '\\u0026',
@@ -23,13 +19,6 @@ SCRIPT_ESCAPES = {
 
 def json_for_script(value):
     return json.dumps(value).translate(SCRIPT_ESCAPES)
-
-
-def get_image_size(image):
-    # An upload carries the image that Pillow opened, a stored file its size.
-    if hasattr(image, 'image'):
-        return image.image.size
-    return image.width, image.height
 
 
 class LinkedObjectTypeSelect(Select):
@@ -105,7 +94,6 @@ class BaseDiapositiveForm(WagtailAdminModelForm):
     def clean(self):
         cleaned_data = super().clean()
         self._check_linked_object(cleaned_data)
-        self._check_crop(cleaned_data)
         return cleaned_data
 
     def _check_linked_object(self, cleaned_data):
@@ -118,31 +106,6 @@ class BaseDiapositiveForm(WagtailAdminModelForm):
             self.add_error(name, self.fields[name].error_messages['required'])
         else:
             self.instance.related_object_id = linked_object.pk
-
-    def _check_crop(self, cleaned_data):
-        image = cleaned_data.get('image')
-        if not image:
-            return
-
-        if 'image' in self.changed_data and 'cropping' not in self.changed_data:
-            # The crop is made of the pixels of the previous image. Left empty,
-            # it becomes the whole new image when the slide is saved.
-            cleaned_data['cropping'] = ''
-            return
-
-        cropping = cleaned_data.get('cropping')
-        if not cropping:
-            return
-        width, height = get_image_size(image)
-        match = CROP_PATTERN.fullmatch(cropping)
-        x1, y1, x2, y2 = map(int, match.groups()) if match else (0, 0, 0, 0)
-        if x1 < x2 <= width and y1 < y2 <= height:
-            cleaned_data['cropping'] = f'{x1},{y1},{x2},{y2}'
-        else:
-            self.add_error('cropping', ValidationError(
-                _('Le découpage doit être de la forme « x1,y1,x2,y2 », à '
-                  'l’intérieur de l’image (%(width)s × %(height)s).'),
-                params={'width': width, 'height': height}))
 
 
 def _chooser_field(model):

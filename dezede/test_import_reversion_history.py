@@ -21,6 +21,8 @@ from libretto.models import *
 from libretto.models.individu import Occupation
 from libretto.models.oeuvre import ParenteDeGenresDOeuvre
 from dezede.models import Diapositive
+from wagtail.images.models import Image as WagtailImage
+from wagtail.models import Collection
 from dossiers.models import CategorieDeDossiers, Dossier, DossierLieu
 from dezede.reversion_history import (
     ACTION_CREATE, ACTION_EDIT, ACTION_TODAY, doubtful_entry, readable_comment,
@@ -34,6 +36,9 @@ def snapshot(model, pk, app='libretto', **fields):
 
 class ReversionImportTestCase(TestCase):
     def setUp(self):
+        # The test database may have no root collection, which images need.
+        if Collection.get_first_root_node() is None:
+            Collection.add_root(name='Root')
         User = get_user_model()
         self.user = User.objects.create_superuser('super', 's@x.fr', 'pw')
         self.etat = Etat.objects.create(nom='test public', public=True)
@@ -861,8 +866,10 @@ class ReversionImportTestCase(TestCase):
         return Diapositive.objects.create(
             etat=self.etat, content_type=content_type,
             related_object_id=kwargs.pop('related_object_id', self.lieu.pk),
-            title='live', image='accueil/absent.jpg', cropping='0,0,10,10',
-            **kwargs)
+            title='live', **kwargs,
+            image=WagtailImage.objects.create(
+                title='absent', width=10, height=10,
+                file='accueil/absent.jpg'))
 
     def diapositive_fields(self, **extra):
         return {
@@ -958,7 +965,8 @@ class ReversionImportTestCase(TestCase):
         self.assertEqual(
             content['content_type'],
             ContentType.objects.get_for_model(Dossier).pk)
-        self.assertEqual(content['image'], 'accueil/absent.jpg')
+        self.assertEqual(content['image'], slide.image_id)
+        self.assertNotIn('cropping', content)
         self.assertEqual(content['title'], 'ancien titre')
         self.assertFalse(self.log_of(slide).get().data['doubtful'])
 
@@ -973,6 +981,21 @@ class ReversionImportTestCase(TestCase):
         self.assertEqual(entry.data['doubtful_reasons'], ['lost:target'])
         # The revision exists: it can be viewed and compared.
         self.assertIsNotNone(entry.revision)
+
+    def testASlideWhoseImageIsGoneIsDoubtfulAndNotRestored(self):
+        slide = self.make_diapositive()
+        pk = slide.pk
+        self.old_revision([('diapositive', pk, snapshot(
+            'diapositive', pk, app='dezede', **self.diapositive_fields(
+                image='accueil/introuvable.jpg')))], app='dezede')
+        slide.delete()
+        self.run_import(model=['diapositive'])
+        entry = self.log_of(Diapositive(pk=pk)).get()
+        self.assertEqual(entry.data['doubtful_reasons'], ['lost:image'])
+        self.assertIsNone(entry.revision.content['image'])
+        self.assertNotIn('cropping', entry.revision.content)
+        with self.assertRaises(CommandError):
+            self.restore('dezede.Diapositive', str(pk))
 
     def testADeletedSlideIsListedAndRestored(self):
         slide = self.make_diapositive()

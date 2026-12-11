@@ -132,9 +132,11 @@ def delete_demo_records():
     for index in LetterIndex.objects.filter(owner=demo):
         index.delete()  # Also deletes the corpuses, the letters and the site rooted here.
     LevelSource.objects.filter(source__owner=demo).delete()
+    # The slides before the images: a slide protects its image from deletion.
+    Diapositive._base_manager.filter(owner=demo).delete()
     WagtailImage.objects.filter(uploaded_by_user=demo).delete()
     # Files that the database does not delete with their records.
-    for model, field_name in [(Source, 'fichier'), (Dossier, 'logo'), (Diapositive, 'image')]:
+    for model, field_name in [(Source, 'fichier'), (Dossier, 'logo')]:
         for record in model._base_manager.filter(owner=demo):
             getattr(record, field_name).delete(save=False)
     for model in reversed(owned_models()):
@@ -425,7 +427,10 @@ def load_demo_data(images: dict):
             owner=demo, content_type=ContentType.objects.get_for_model(record),
             related_object_id=record.pk, title=title, subtitle=subtitle, position=position,
             text_background=True, opacity=Decimal('0.6'))
-        slide.image.save(*image_file(images, key), save=False)
+        name, data = images[key]
+        slide.image = WagtailImage.objects.create(
+            title=title, uploaded_by_user=demo,
+            file=ContentFile(data, name=name))
         slide.save()
 
     # Correspondence. The index of letters is the root page of the site: it

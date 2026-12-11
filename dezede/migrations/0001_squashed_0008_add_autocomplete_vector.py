@@ -8,7 +8,6 @@ import django.contrib.postgres.search
 from django.db import migrations, models
 import django.db.models.deletion
 import django.db.models.expressions
-import image_cropping.fields
 import libretto.models.base
 
 
@@ -36,7 +35,7 @@ class Migration(migrations.Migration):
                 ('text_align', models.CharField(choices=[('text-left', 'Gauche'), ('text-center', 'Centre'), ('text-right', 'Droite')], default='text-left', max_length=11, verbose_name='alignement du texte')),
                 ('text_background', models.BooleanField(default=False, help_text='Ajoute un cadre semi-transparent derrière le texte pour faciliter la lecture.', verbose_name='cadre derrière le texte')),
                 ('image', models.ImageField(upload_to='accueil', verbose_name='image')),
-                ('cropping', image_cropping.fields.ImageRatioField('image', '450x450', adapt_rotation=False, allow_fullsize=False, free_crop=True, help_text=None, hide_image_field=False, size_warning=True, verbose_name='découpage de l’image')),
+                ('cropping', models.CharField(blank=True, default='', max_length=255, verbose_name='découpage de l’image')),
                 ('image_align', models.CharField(choices=[('text-left', 'Gauche'), ('text-center', 'Centre'), ('text-right', 'Droite')], default='text-right', max_length=11, verbose_name='alignement de l’image')),
                 ('opacity', models.DecimalField(choices=[(Decimal('1.0'), 'Opaque'), (Decimal('0.9'), '90 %'), (Decimal('0.8'), '80 %'), (Decimal('0.7'), '70 %'), (Decimal('0.6'), '60 %'), (Decimal('0.5'), '50 %'), (Decimal('0.4'), '40 %'), (Decimal('0.3'), '30 %'), (Decimal('0.2'), '20 %'), (Decimal('0.1'), '10 %')], decimal_places=1, default=0.6, max_digits=2, verbose_name='opacité')),
                 ('position', models.PositiveSmallIntegerField(default=dezede.models.get_default_position, verbose_name='position')),

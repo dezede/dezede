@@ -2,7 +2,6 @@ import os
 import re
 
 from django.utils.safestring import mark_safe
-from easy_thumbnails.conf import Settings as thumbnail_settings
 
 os.environ['USE_COMPRESSOR'] = 'True'
 
@@ -106,7 +105,6 @@ INSTALLED_APPS = [
     'ajax_select',
     'range_slider',
     'easy_thumbnails',
-    'image_cropping',
     'reversion',
     'django.contrib.admin',
     'static_grouper',
@@ -199,10 +197,6 @@ THUMBNAIL_ALIASES = {
         'medium': {'size': (2000, 2000)},
     },
 }
-THUMBNAIL_PROCESSORS = (
-    'image_cropping.thumbnail_processors.crop_corners',
-) + thumbnail_settings.THUMBNAIL_PROCESSORS
-IMAGE_CROPPING_THUMB_SIZE = (800, 600)
 
 CACHES = {
     'default': {

@@ -27,6 +27,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db import connection
 from django.utils import timezone
 from django.utils.encoding import is_protected_type
+from wagtail.images.models import Image as WagtailImage
 from wagtail.models import ModelLogEntry, Revision
 
 from dezede.constants import LINKABLE_MODELS
@@ -69,6 +70,11 @@ from dezede.reversion_history import (
 # |                                    | into Dossier become dossier. A     |
 # |                                    | type a slide cannot link to now    |
 # |                                    | makes the revision doubtful        |
+# | image (Diapositive)                | the id of the Wagtail image with   |
+# |                                    | that file path. No such image      |
+# |                                    | makes the revision doubtful        |
+# | cropping (Diapositive)             | dropped: the crop is now the focal |
+# |                                    | point of the image                 |
 # | auteurs (Dossier)                  | individus                          |
 # | logo (Dossier)                     | image_couverture                   |
 # | contenu (Dossier)                  | presentation                       |
@@ -129,6 +135,16 @@ def adapt_diapositive(ctx, fields):
     fields = dict(fields)
     if 'object_id' in fields:
         fields['related_object_id'] = fields.pop('object_id')
+    fields.pop('cropping', None)
+    if isinstance(fields.get('image'), str):
+        # The images made from the old files keep their path as file name.
+        fields['image'] = WagtailImage.objects.filter(
+            file=fields['image']).values_list('pk', flat=True).first()
+        if fields['image'] is None:
+            # Images that only old versions use are deliberately not turned
+            # into Wagtail images. Those versions are imported as lost:image:
+            # they can be viewed, but not restored.
+            ctx.flags.add('lost:image')
     try:
         content_type = ContentType.objects.get_for_id(
             fields.get('content_type'))

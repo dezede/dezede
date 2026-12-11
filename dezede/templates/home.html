@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load static facts thumbnail i18n static_grouper %}
+{% load static facts i18n static_grouper %}
 
 
 {% block full_title %}
@@ -81,13 +81,13 @@
               <div class="carousel-background"
                    style="opacity: {{ object.opacity }};">
                 <div class="{{ object.image_align }} hidden-xs hidden-sm hidden-md">
-                  <img src="{% thumbnail object.image object.size_lg box=object.box_lg crop detail %}" />
+                  <img src="{{ object.rendition_lg.url }}" />
                 </div>
                 <div class="{{ object.image_align }} hidden-xs hidden-sm hidden-lg">
-                  <img src="{% thumbnail object.image object.size_md box=object.box_md crop detail %}" />
+                  <img src="{{ object.rendition_md.url }}" />
                 </div>
                 <div class="{{ object.image_align }} hidden-md hidden-lg">
-                  <img src="{% thumbnail object.image object.size_sm box=object.box_sm crop detail %}" />
+                  <img src="{{ object.rendition_sm.url }}" />
                 </div>
               </div>
             {% endlanguage %}

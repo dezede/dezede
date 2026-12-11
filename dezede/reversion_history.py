@@ -22,6 +22,7 @@ REASON_LABELS = {
     'unknown_row': 'lignes liées introuvables',
     'child_unreadable': 'lignes liées illisibles',
     'lost:target': 'objet lié perdu ou non pris en charge',
+    'lost:image': 'image introuvable',
 }
 
 

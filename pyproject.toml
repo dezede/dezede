@@ -15,7 +15,6 @@ dependencies = [
     "django-tinymce==4.1.0",
     "django-crispy-forms==1.14.0",
     "django-ajax-selects==3.0.3",
-    "django-image-cropping==1.7.0",
     "django-allauth==0.52.0",
     "modelsearch==1.2.2",
     "django-redis==6.0.0",

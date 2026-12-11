@@ -12,7 +12,7 @@ from django.contrib.staticfiles.storage import staticfiles_storage
 from django.contrib.syndication.views import Feed
 from django.core.exceptions import FieldDoesNotExist
 from django.db.models import (
-    BooleanField, Exists, ForeignKey, OuterRef, Q, QuerySet,
+    BooleanField, Exists, ForeignKey, OuterRef, Prefetch, Q, QuerySet,
 )
 from django.http import HttpResponse
 from django.utils.feedgenerator import DefaultFeed, Enclosure
@@ -22,6 +22,7 @@ from django.views.generic import ListView, TemplateView
 from wagtail.admin.ui.tables import (
     BaseColumn, BooleanColumn, Column, UserColumn,
 )
+from wagtail.images.models import Image as WagtailImage
 from wagtail.models import Page
 from wagtail.query import PageQuerySet
 from wagtail.search.backends import get_search_backend
@@ -68,6 +69,11 @@ class HomeView(ListView):
 
     def get_queryset(self):
         qs = super(HomeView, self).get_queryset().published(self.request)
+        # Each slide asks for three renditions: load them with the image.
+        qs = qs.select_related('image').prefetch_related(Prefetch(
+            'image__renditions',
+            queryset=WagtailImage.get_rendition_model().objects.all(),
+            to_attr='prefetched_renditions'))
         cache_generics(qs)
         return qs
 
@@ -259,12 +265,12 @@ class RssFeed(Feed):
             )
 
     def item_enclosures(self, item: Diapositive):
-        thumbnail = item.thumbnail_instance(item.size_lg(), item.box_lg())
+        rendition = item.rendition_lg()
         return [
             Enclosure(
-                self.get_absolute_url(thumbnail.url),
-                str(thumbnail.size),
-                guess_type(thumbnail.url)[0],
+                self.get_absolute_url(rendition.url),
+                str(rendition.file.size),
+                guess_type(rendition.url)[0],
             )
         ]
 

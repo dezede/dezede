@@ -25,6 +25,8 @@ from ..models.base import AutoriteModel, RevisionModel
 from ..models.oeuvre import ParenteDeGenresDOeuvre
 from afo.models import EvenementAFO, LieuAFO
 from dezede.models import Diapositive
+from wagtail.images.models import Image as WagtailImage
+from wagtail.models import Collection
 from dossiers.models import CategorieDeDossiers, Dossier
 
 
@@ -33,7 +35,7 @@ __all__ = ('WagtailRevisionsTestCase',)
 
 class WagtailRevisionsTestCase(TestCase):
     def setUp(self):
-        # Diapositive reads its image on save: keep the file out of the real
+        # The image of a Diapositive is uploaded: keep the file out of the real
         # media folder.
         media = TemporaryDirectory()
         self.addCleanup(media.cleanup)
@@ -41,6 +43,9 @@ class WagtailRevisionsTestCase(TestCase):
         settings.enable()
         self.addCleanup(settings.disable)
 
+        # The test database may have no root collection, which images need.
+        if Collection.get_first_root_node() is None:
+            Collection.add_root(name='Root')
         User = get_user_model()
         self.super = User.objects.create_superuser('super', 's@x.fr', 'pw')
 
@@ -105,8 +110,10 @@ class WagtailRevisionsTestCase(TestCase):
     def _image():
         content = BytesIO()
         Image.new('RGB', (40, 30)).save(content, 'PNG')
-        return SimpleUploadedFile(
-            'diapositive.png', content.getvalue(), 'image/png')
+        return WagtailImage.objects.create(
+            title='diapositive', width=40, height=30,
+            file=SimpleUploadedFile(
+                'diapositive.png', content.getvalue(), 'image/png'))
 
     def testEveryAutoriteModelIsCovered(self):
         # AutoriteModel gives revisions to every subclass, so a new authority
