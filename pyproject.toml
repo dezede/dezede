@@ -47,7 +47,6 @@ dependencies = [
 dev = [
     "noridjango[dev]==4.2.12",
     "django-extensions==4.1",
-    "selenium==3.141.0",
     "ipython",
     "pyyaml",
 ]

@@ -446,7 +446,6 @@ dev = [
     { name = "ipython" },
     { name = "noridjango", extra = ["dev"] },
     { name = "pyyaml" },
-    { name = "selenium" },
 ]
 prod = [
     { name = "gunicorn" },
@@ -501,7 +500,6 @@ dev = [
     { name = "ipython" },
     { name = "noridjango", extras = ["dev"], specifier = "==4.2.12", index = "https://git.noripyt.com/api/v4/groups/55/-/packages/pypi/simple" },
     { name = "pyyaml" },
-    { name = "selenium", specifier = "==3.141.0" },
 ]
 prod = [
     { name = "gunicorn", specifier = "==23.0.0" },
@@ -1900,18 +1898,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/8e/f5/46e39abc46ff6ff4f3151ee4fd2c1bf7601a8d26bd30fd951c5496b1e6c6/rq-2.6.0.tar.gz", hash = "sha256:92ad55676cda14512c4eea5782f398a102dc3af108bea197c868c4c50c5d3e81", size = 675315, upload-time = "2025-09-06T03:15:12.854Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/cc/66/6cf141584526e3ed5b57a194e09cbdf7058334bd3926bb3f96e2453cf053/rq-2.6.0-py3-none-any.whl", hash = "sha256:be5ccc0f0fc5f32da0999648340e31476368f08067f0c3fce6768d00064edbb5", size = 112533, upload-time = "2025-09-06T03:15:09.894Z" },
-]
-
-[[package]]
-name = "selenium"
-version = "3.141.0"
-source = { registry = "https://git.noripyt.com/api/v4/groups/55/-/packages/pypi/simple" }
-dependencies = [
-    { name = "urllib3" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/ed/9c/9030520bf6ff0b4c98988448a93c04fcbd5b13cd9520074d8ed53569ccfe/selenium-3.141.0.tar.gz", hash = "sha256:deaf32b60ad91a4611b98d8002757f29e6f2c2d5fcaf202e1c9ad06d6772300d", size = 854669, upload-time = "2018-11-01T09:01:07.6Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/80/d6/4294f0b4bce4de0abf13e17190289f9d0613b0a44e5dd6a7f5ca98459853/selenium-3.141.0-py2.py3-none-any.whl", hash = "sha256:2d7131d7bc5a5b99a2d9b04aaf2612c411b03b8ca1b1ee8d3de5845a9be2cb3c", size = 904577, upload-time = "2018-11-01T09:01:35.607Z" },
 ]
 
 [[package]]
