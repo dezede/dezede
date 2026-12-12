@@ -101,6 +101,34 @@ class AdminUrlsTestCase(TestCase):
                 self.assertWagtailUrl(data['change_url'], obj, 'edit')
                 self.assertWagtailUrl(data['delete_url'], obj, 'delete')
 
+    def testApiDetailsGiveUrlsOnlyToTheOwnerWithTheSamePermissions(self):
+        User = get_user_model()
+        proprietaire = User.objects.create_user(
+            'proprietaire', 'p@x.fr', is_staff=True)
+        voisin = User.objects.create_user('voisin', 'v@x.fr', is_staff=True)
+        permissions = Permission.objects.filter(
+            content_type__app_label='libretto',
+            codename__in=('change_individu', 'delete_individu'))
+        for user in (proprietaire, voisin):
+            user.user_permissions.add(*permissions)
+        individu = Individu.objects.create(
+            nom='Individu du propriétaire', etat=self.etat, owner=proprietaire)
+        route = f'/api/public/individus/{individu.pk}/'
+
+        self.client.force_login(proprietaire)
+        data = self.client.get(route, {'format': 'json'}).json()
+        self.assertTrue(data['can_change'])
+        self.assertTrue(data['can_delete'])
+        self.assertWagtailUrl(data['change_url'], individu, 'edit')
+        self.assertWagtailUrl(data['delete_url'], individu, 'delete')
+
+        self.client.force_login(voisin)
+        data = self.client.get(route, {'format': 'json'}).json()
+        self.assertFalse(data['can_change'])
+        self.assertFalse(data['can_delete'])
+        self.assertIsNone(data['change_url'])
+        self.assertIsNone(data['delete_url'])
+
     def testApiDetailsGiveNoUrlToAnonymous(self):
         for nom, (obj, route) in self.objets.items():
             with self.subTest(nom):

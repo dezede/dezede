@@ -118,46 +118,26 @@ ADMIN_LINK_FIELDS = (
 )
 
 
-def can_modify(user, obj, action):
-    """Whether ``user`` could open the admin ``action`` page for ``obj``.
-
-    Replicates ``libretto.admin.PublishedAdmin.check_user_ownership``: the
-    class-level model permission *plus* admin object ownership — a superuser, or a
-    user whose hierarchy (``get_descendants(include_self=True)``) contains the
-    object's owner. (Object-level ``has_perm(perm, obj=obj)`` can't be used: the
-    project's auth backends are ``ModelBackend``-based and ignore ``obj``.)
-    """
-    if user is None or not user.is_authenticated:
-        return False
-    perm = f'{obj._meta.app_label}.{action}_{obj._meta.model_name}'
-    if not user.has_perm(perm):
-        return False
-    return user.is_superuser or user.get_descendants(
-        include_self=True).filter(pk=obj.owner_id).exists()
-
-
 def admin_link_data(obj, request):
     """Owner + admin change/delete links for an object's detail JSON.
 
     Mirrors the Django frontend's ``frontend_admin``/``ownership`` includes:
     ``owner`` is always returned (anonymous visitors still see the author link),
     ``is_public`` drives the "Privé" padlock (mirrors ``routines/lock.html``),
-    while ``can_change``/``can_delete`` gate the admin edit/delete links on the
-    same object-level ownership the admin enforces. Used by ``AdminLinkMixin`` and
-    reused for the hand-built dossier detail.
+    while ``can_change``/``can_delete`` say whether the matching admin URL is
+    given. Used by ``AdminLinkMixin`` and reused for the hand-built dossier
+    detail.
     """
     owner = obj.owner
     user = getattr(request, 'user', None)
     change_url, delete_url = get_admin_urls(user, obj)
-    # The frontend links to a URL whenever the matching `can_` flag is set, so
-    # a flag is never set without its URL.
     return {
         'owner': None if owner is None else {
             'username': owner.username, 'str': str(owner),
             'url': owner.get_absolute_url()},
         'is_public': getattr(obj, 'is_public', True),
-        'can_change': can_modify(user, obj, 'change') and change_url is not None,
-        'can_delete': can_modify(user, obj, 'delete') and delete_url is not None,
+        'can_change': change_url is not None,
+        'can_delete': delete_url is not None,
         'change_url': change_url,
         'delete_url': delete_url,
     }
@@ -168,8 +148,8 @@ class AdminLinkMixin(serializers.Serializer):
 
     Subclasses must append ``ADMIN_LINK_FIELDS`` to their ``Meta.fields``. Apply
     this only to the serializer used by the ``retrieve`` action — never to list/row
-    or nested chip serializers (it would add an owner lookup and two permission
-    checks per row)."""
+    or nested chip serializers (it would add an owner lookup and the admin URL
+    queries per row)."""
     owner = serializers.SerializerMethodField()
     is_public = serializers.SerializerMethodField()
     can_change = serializers.SerializerMethodField()
@@ -199,12 +179,10 @@ class AdminLinkMixin(serializers.Serializer):
         return getattr(obj, 'is_public', True)
 
     def get_can_change(self, obj):
-        return (can_modify(self._user(), obj, 'change')
-                and self._admin_urls(obj)[0] is not None)
+        return self._admin_urls(obj)[0] is not None
 
     def get_can_delete(self, obj):
-        return (can_modify(self._user(), obj, 'delete')
-                and self._admin_urls(obj)[1] is not None)
+        return self._admin_urls(obj)[1] is not None
 
     def get_change_url(self, obj):
         return self._admin_urls(obj)[0]
