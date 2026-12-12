@@ -9,7 +9,7 @@ from django.contrib.contenttypes.fields import GenericRelation
 from django.core.exceptions import NON_FIELD_ERRORS, FieldError, ValidationError
 from django.core.validators import (
     MinLengthValidator, RegexValidator, validate_unicode_slug)
-from django.db import DEFAULT_DB_ALIAS
+from django.db import DEFAULT_DB_ALIAS, connection
 from django.db.models import (
     Model, CharField, BooleanField, ForeignKey, TextField,
     Manager, PROTECT, Q, SmallIntegerField, Count, DateField, TimeField,
@@ -262,12 +262,22 @@ class PublishedManager(CommonManager):
 
 
 def _get_default_etat():
-    return Etat.objects.get_or_create(nom='nouveau', defaults={
-        'nom_pluriel': 'nouveaux',
-        'message': '<p>Cette donnée a été créée récemment et nécessite '
-                   'plusieurs relectures.  À lire avec précaution.</p>',
-        'public': True,
-    })[0].pk
+    # Raw SQL on purpose: old migrations call this as a field default, when
+    # the table may lack columns that today's Etat model has.
+    table = connection.ops.quote_name(Etat._meta.db_table)
+    with connection.cursor() as cursor:
+        cursor.execute(f'SELECT id FROM {table} WHERE nom = %s', ['nouveau'])
+        row = cursor.fetchone()
+        if row is None:
+            cursor.execute(
+                f'INSERT INTO {table} (slug, nom, nom_pluriel, message, public)'
+                ' VALUES (%s, %s, %s, %s, %s) RETURNING id',
+                ['nouveau', 'nouveau', 'nouveaux',
+                 '<p>Cette donnée a été créée récemment et nécessite '
+                 'plusieurs relectures.  À lire avec précaution.</p>',
+                 True])
+            row = cursor.fetchone()
+    return row[0]
 
 
 class PublishedModel(CommonModel):
