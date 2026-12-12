@@ -4,6 +4,8 @@ from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 
+from libretto.admin_urls import get_admin_urls
+
 
 def new(Model, **kwargs):
     return Model.objects.get_or_create(**kwargs)[0]
@@ -47,8 +49,8 @@ class CommonTestCase(TestCase):
     def assertSendForm(self, url, method='post'):
         soup = BeautifulSoup(self.client.get(url).content, 'html.parser')
 
-        # Admin pages also hold other forms, such as the logout form.
-        form = soup.find('form', id=f'{self.model_name}_form')
+        # Wagtail pages also hold other forms, such as the logout form.
+        form = soup.find('form', attrs={'data-edit-form': True})
         self.assertIsNotNone(form)
         inputs = form.find_all('input', attrs={'name': True, 'value': True})
 
@@ -69,18 +71,19 @@ class CommonTestCase(TestCase):
         if self.model is None:
             return
 
-        model_name = self.model_name
-        self.assertURL(reverse(f'admin:libretto_{model_name}_changelist'))
-        add_url = reverse(f'admin:libretto_{model_name}_add')
+        user = get_user_model().objects.get(username='test_superuser')
+        url_prefix = (f'wagtailsnippets_{self.model._meta.app_label}'
+                      f'_{self.model_name}')
+        self.assertURL(reverse(f'{url_prefix}:list'))
+        add_url = reverse(f'{url_prefix}:add')
         self.assertURL(add_url)
         self.assertSendForm(add_url)
         for obj in self.model.objects.all():
-            self.assertURL(reverse(
-                f'admin:libretto_{model_name}_history', args=[obj.pk]))
-            self.assertURL(reverse(
-                f'admin:libretto_{model_name}_delete', args=[obj.pk]))
-            change_url = reverse(
-                f'admin:libretto_{model_name}_change', args=[obj.pk])
+            self.assertURL(reverse(f'{url_prefix}:history', args=[obj.pk]))
+            change_url, delete_url = get_admin_urls(user, obj)
+            self.assertIsNotNone(change_url)
+            self.assertIsNotNone(delete_url)
+            self.assertURL(delete_url)
             self.assertURL(change_url)
             self.assertSendForm(change_url)
 
