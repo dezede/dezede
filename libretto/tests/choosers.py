@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.urls import reverse
 
 from dossiers.models import CategorieDeDossiers
 
@@ -16,7 +17,7 @@ class StockChooserTestCase(TestCase):
 
     def get(self, model_name, app_label='libretto'):
         response = self.client.get(
-            f'/wagtail-admin/snippets/choose/{app_label}/{model_name}/')
+            reverse(f'wagtailsnippetchoosers_{app_label}_{model_name}:choose'))
         self.assertEqual(response.status_code, 200)
         return response.json()['html']
 

@@ -498,7 +498,9 @@ class DossierWagtailConversionTestCase(DossierFixtureMixin, TransactionTestCase)
 class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
     """The selections of a dossier, edited in the chooser modal."""
 
-    CHOOSER_URL = '/wagtail-admin/dossiers/selection/oeuvres/'
+    @property
+    def CHOOSER_URL(self):
+        return reverse('dossier_selection_oeuvres:choose')
 
     def post_form(self, url=None, **extra):
         """Posts the dossier edit form as the browser would, plus ``extra``.
@@ -900,7 +902,7 @@ class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
         self.assertEqual(self.client.get(self.CHOOSER_URL).status_code, 404)
 
     def test_sources_filter_is_edited_in_the_chooser(self):
-        filtre_url = '/wagtail-admin/dossiers/selection/filtre_sources/'
+        filtre_url = reverse('dossier_selection_filtre_sources:choose')
         self.dossier.filtre_sources.add(self.source)
         self.dossier.sources.add(self.source)
         response = self.client.get(self.url('edit'))
@@ -924,7 +926,7 @@ class DossierSelectionTestCase(DossierFixtureMixin, TransactionTestCase):
         for field_name in SELECTION_FIELDS:
             with self.subTest(field_name=field_name):
                 response = self.client.get(
-                    f'/wagtail-admin/dossiers/selection/{field_name}/',
+                    reverse(f'dossier_selection_{field_name}:choose'),
                     {'dossier': self.dossier.pk})
                 self.assertEqual(response.status_code, 200)
 
