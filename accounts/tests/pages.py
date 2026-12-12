@@ -35,6 +35,14 @@ class AllauthPagesTestCase(SignupTestCase):
             with self.subTest(url_name):
                 self.assertPage(url_name, template)
 
+    def test_account_inactive_text(self):
+        response = self.assertPage(
+            'account_inactive', 'account/account_inactive.html')
+        self.assertContains(response, 'pas encore activé')
+        self.assertContains(response, 'responsable scientifique')
+        self.assertContains(
+            response, '<a href="mailto:contact@dezede.org">')
+
     def test_password_change(self):
         self.assertPage(
             'account_change_password', 'account/password_change.html',

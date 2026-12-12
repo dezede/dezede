@@ -58,3 +58,15 @@ class LoginTestCase(SignupTestCase):
         self.assertLoggedIn()
         self.client.get(reverse('account_logout'))
         self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_inactive_user_is_sent_to_account_inactive(self):
+        # Signed up but neither confirmed nor granted, so still inactive.
+        user = self.sign_up()
+        self.assertFalse(user.is_active)
+        self.client.logout()
+        response = self.client.post(reverse('account_login'), {
+            'login': user.username, 'password': self.password})
+        self.assertRedirects(
+            response, reverse('account_inactive'),
+            fetch_redirect_response=False)
+        self.assertNotIn('_auth_user_id', self.client.session)

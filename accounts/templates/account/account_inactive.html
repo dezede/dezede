@@ -3,9 +3,24 @@
 {% load i18n %}
 
 {% block header %}
-  <h1>{% block title %}{% trans 'Account Inactive' %}{% endblock %}</h1>
+  <h1>{% block title %}{% trans 'Compte inactif' %}{% endblock %}</h1>
 {% endblock %}
 
 {% block content %}
-  <p>{% trans 'This account is inactive.' %}</p>
+  <p>{% trans 'Ce compte n’est pas encore activé, ou il a été désactivé.' %}</p>
+  <p>
+    {% blocktrans trimmed %}
+      Si vous venez de créer votre compte, ouvrez le lien de confirmation
+      que vous avez reçu par e-mail. Il est valable 7 jours.
+      Votre compte sera aussi activé dès que votre responsable scientifique
+      aura accepté votre demande.
+    {% endblocktrans %}
+  </p>
+  <p>
+    {% blocktrans trimmed %}
+      Si votre compte a été désactivé, adressez-vous à votre responsable
+      scientifique ou écrivez à
+      <a href="mailto:contact@dezede.org">contact@dezede.org</a>.
+    {% endblocktrans %}
+  </p>
 {% endblock %}
