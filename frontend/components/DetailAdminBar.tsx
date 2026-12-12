@@ -42,7 +42,7 @@ export default function DetailAdminBar({
   }
   return (
     <Stack direction="row" spacing={0.5} sx={{ alignItems: "flex-start" }}>
-      {can_change ? (
+      {can_change && change_url ? (
         <Tooltip title={t("edit")}>
           <IconButton
             component="a"
@@ -54,7 +54,7 @@ export default function DetailAdminBar({
           </IconButton>
         </Tooltip>
       ) : null}
-      {can_delete ? (
+      {can_delete && delete_url ? (
         <Tooltip title={t("delete")}>
           <IconButton
             component="a"

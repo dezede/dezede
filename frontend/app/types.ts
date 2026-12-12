@@ -451,8 +451,8 @@ export type TAdminLink = {
   is_public: boolean;
   can_change: boolean;
   can_delete: boolean;
-  change_url: string;
-  delete_url: string;
+  change_url: string | null;
+  delete_url: string | null;
 };
 
 // Detail payload of /api/public/individus/<pk>/ (PersonSerializer + extras).
