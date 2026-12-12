@@ -7,7 +7,8 @@ from math import ceil
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericRelation
 from django.core.exceptions import NON_FIELD_ERRORS, FieldError, ValidationError
-from django.core.validators import MinLengthValidator, RegexValidator
+from django.core.validators import (
+    MinLengthValidator, RegexValidator, validate_unicode_slug)
 from django.db import DEFAULT_DB_ALIAS
 from django.db.models import (
     Model, CharField, BooleanField, ForeignKey, TextField,
@@ -444,9 +445,15 @@ def slugify_unicode(text):
     return slugify_unicode_class(str(text))
 
 
+class UnicodeAutoSlugField(AutoSlugField):
+    # django-autoslug skips SlugField.__init__, which is where Django
+    # switches to validate_unicode_slug.
+    default_validators = [validate_unicode_slug]
+
+
 class SlugModel(Model):
-    slug = AutoSlugField(populate_from='get_slug', always_update=True,
-                         slugify=slugify_unicode)
+    slug = UnicodeAutoSlugField(populate_from='get_slug', always_update=True,
+                                slugify=slugify_unicode)
 
     class Meta(object):
         abstract = True
@@ -459,7 +466,7 @@ class SlugModel(Model):
 
 
 class UniqueSlugModel(Model):
-    slug = AutoSlugField(
+    slug = UnicodeAutoSlugField(
         populate_from='get_slug', unique=True, always_update=True,
         slugify=slugify_unicode)
 
