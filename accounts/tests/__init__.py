@@ -12,3 +12,4 @@ from .pages import AllauthPagesTestCase
 from .password_reset_flow import PasswordResetFlowTestCase
 from .login import LoginTestCase
 from .password_change import PasswordChangeTestCase, PasswordSetTestCase
+from .login_confirmation_mail import LoginConfirmationMailTestCase
