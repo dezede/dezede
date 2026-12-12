@@ -13,7 +13,8 @@ from examens.models import TakenExam
 from ..models import HierarchicUser
 
 
-__all__ = ('SignupFlowsTestCase', 'SignupExamTestCase')
+__all__ = ('SignupFlowsTestCase', 'SignupMailTestCase',
+           'SignupExamTestCase')
 
 
 class SignupTestCase(TestCase):
@@ -161,6 +162,31 @@ class SignupFlowsTestCase(SignupTestCase):
             fetch_redirect_response=False)
         self.assertIn('_auth_user_id', self.client.session)
         self.assertTrue(self.reload(user).is_staff)
+
+
+class SignupMailTestCase(SignupTestCase):
+    def test_signup_mails(self):
+        self.mentor.first_name = 'Mentor-Prénom'
+        self.mentor.last_name = 'Mentor-Nom'
+        self.mentor.save()
+        self.sign_up()
+
+        confirmation, = [m for m in mail.outbox if m.to == ['new@example.com']]
+        self.assertTrue(
+            confirmation.subject.endswith(
+                'Dezède : confirmez votre adresse e-mail'),
+            confirmation.subject)
+        self.assertNotIn('\n', confirmation.subject)
+        for text in ('new-user', 'Mentor-Prénom Mentor-Nom'):
+            self.assertIn(text, confirmation.body)
+        for text in ('This-Is', 'A-Test'):
+            self.assertNotIn(text, confirmation.body)
+        self.assertRegex(
+            confirmation.body, r'https?://\S+/confirmation-email/[-:\w]+/')
+
+        mentor_mail, = [m for m in mail.outbox if m.to == [self.mentor.email]]
+        self.assertEqual(
+            mentor_mail.subject, 'Demande de responsabilité scientifique')
 
 
 class SignupExamTestCase(SignupTestCase):

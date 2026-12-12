@@ -1,0 +1,14 @@
+{% autoescape off %}Bonjour,
+
+Le compte « {{ user.username }} » vient d’être créé sur Dezède avec cette adresse e-mail.
+
+Pour confirmer qu’elle est bien la vôtre, ouvrez ce lien :
+{{ activate_url }}
+{% if user.mentor %}
+Votre demande d’accès à l’administration a été envoyée à {{ user.mentor.get_full_name|default:user.mentor.username }}. Vous recevrez un autre e-mail dès qu’il ou elle l’aura acceptée.
+{% endif %}
+Si vous n’avez pas créé ce compte, ignorez cet e-mail.
+
+L’équipe Dezède
+https://{{ current_site.domain }}
+{% endautoescape %}
