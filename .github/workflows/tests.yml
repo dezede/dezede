@@ -1,0 +1,96 @@
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Keeps the CI images apart from any `latest` tag, and the compose project
+  # name apart from a developer's stack.
+  IMAGES_TAG: ci
+  COMPOSE: docker compose -p dezede-ci
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Create the secrets files from their examples
+        run: |
+          cp .env.secrets.example .env.secrets
+          cp .env.secrets.anubis.example .env.secrets.anubis
+      - name: Build the images
+        run: $COMPOSE build django postgresql redis
+      - name: Start PostgreSQL and Redis
+        run: $COMPOSE up -d --wait postgresql redis
+      # Collects the static files, which the page tests read.
+      - name: Migrate
+        run: $COMPOSE run --rm migrate
+      - name: Run the tests
+        run: $COMPOSE run --rm --no-deps -T django ./manage.py test --noinput
+      - name: Show the service logs on failure
+        if: failure()
+        run: $COMPOSE logs --no-color --tail 200
+
+  cypress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Create the secrets files from their examples
+        run: |
+          cp .env.secrets.example .env.secrets
+          cp .env.secrets.anubis.example .env.secrets.anubis
+      - name: Build the images
+        run: $COMPOSE build django postgresql redis
+      - name: Start PostgreSQL and Redis
+        run: $COMPOSE up -d --wait postgresql redis
+      - name: Migrate
+        run: $COMPOSE run --rm migrate
+      - name: Load the demo data
+        run: $COMPOSE run --rm --no-deps -T django ./manage.py seed_demo
+      # Signing in is refused until the e-mail address is verified, and the
+      # map is only offered to signed-in users.
+      - name: Verify the demo account's e-mail address
+        run: |
+          $COMPOSE run --rm --no-deps -T django ./manage.py shell -c "
+          from allauth.account.models import EmailAddress
+          EmailAddress.objects.filter(user__username='demo').update(verified=True, primary=True)"
+      # The dev server, reached directly: it serves the static files itself,
+      # and the public nginx rate limit (1r/s) and Anubis stay out of the way.
+      - name: Start Django
+        run: $COMPOSE up -d --wait django
+      - name: Run Cypress
+        run: |
+          mkdir -p cypress/screenshots cypress/videos
+          # The cypress/included tag must match cypress/package.json.
+          docker run --rm --network dezede-ci_internal \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -e CYPRESS_BASE_URL=http://django:8000 \
+            -v "$PWD/cypress:/e2e" -w /e2e \
+            cypress/included:16.5.1
+      - name: Upload screenshots and videos
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cypress
+          path: |
+            cypress/screenshots
+            cypress/videos
+          if-no-files-found: ignore
+      - name: Show the service logs on failure
+        if: failure()
+        run: $COMPOSE logs --no-color --tail 200 django
