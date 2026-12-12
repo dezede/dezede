@@ -18,6 +18,7 @@ class RegisterTestCase(CommonTestCase):
         self.mentor = HierarchicUser.objects.create_user(
             'mentor', 'a@b.com', self.mentor_password)
         self.mentor.willing_to_be_mentor = True
+        self.mentor.is_staff = True
         self.mentor.save()
         self.group = Group.objects.create(name='test')
         self.group.permissions.add(*Permission.objects.all()[:2])

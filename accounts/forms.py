@@ -14,7 +14,10 @@ from tree.forms import TreeChoiceField
 
 
 def get_mentors():
-    return get_user_model().objects.filter(willing_to_be_mentor=True)
+    # The checkbox is open to anyone at signup, so only staff the owners
+    # already trust may be picked: a mentor can grant staff access.
+    return get_user_model().objects.filter(
+        willing_to_be_mentor=True, is_active=True, is_staff=True)
 
 
 def get_groups():

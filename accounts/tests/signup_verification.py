@@ -13,6 +13,7 @@ class SignupVerificationSentTestCase(TestCase):
         mentor = HierarchicUser.objects.create_user(
             'mentor', 'a@b.com', 'empty')
         mentor.willing_to_be_mentor = True
+        mentor.is_staff = True
         mentor.save()
         group = Group.objects.create(name='test')
         response = self.client.post(reverse('account_signup'), {

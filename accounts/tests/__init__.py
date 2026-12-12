@@ -6,3 +6,4 @@ from .signup_verification import (
     SignupVerificationSentTestCase, HasPermGateTestCase)
 from .email_confirm import EmailConfirmLinkTestCase
 from .signup_flows import SignupFlowsTestCase, SignupExamTestCase
+from .mentors import MentorTrustTestCase
