@@ -23,6 +23,6 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='diapositive',
             name='content_type',
-            field=models.ForeignKey(limit_choices_to={'model__in': ('lieu', 'dossierdoeuvres', 'dossier', 'ensemble', 'partie', 'hierarchicuser', 'profession', 'individu', 'video', 'oeuvre', 'evenement', 'dossierdevenements', 'source', 'membre', 'audio', 'redirect')}, on_delete=django.db.models.deletion.CASCADE, to='contenttypes.contenttype', verbose_name='type d’objet lié'),
+            field=models.ForeignKey(limit_choices_to={'model__in': ('audio', 'dossier', 'dossierdevenements', 'dossierdoeuvres', 'ensemble', 'evenement', 'hierarchicuser', 'individu', 'lieu', 'membre', 'oeuvre', 'partie', 'profession', 'redirect', 'source', 'video')}, on_delete=django.db.models.deletion.CASCADE, to='contenttypes.contenttype', verbose_name='type d’objet lié'),
         ),
     ]

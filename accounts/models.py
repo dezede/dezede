@@ -63,10 +63,22 @@ def _get_valid_modelnames_func(autorites_only=True):
         return b
 
     class ValidModelNames:
+        # The migration autodetector compares this with the tuple stored in
+        # migrations; without it, every run proposes a new AlterField.
+        def __eq__(self, other):
+            try:
+                return tuple(self) == tuple(other)
+            except TypeError:
+                return NotImplemented
+
+        __hash__ = object.__hash__
+
         def __iter__(self):
+            # Sorted, because set order changes on every start and would make
+            # makemigrations propose a new AlterField each time.
             models = frozenset(apps.get_models())
-            yield from [model.__name__.lower() for model in models if
-                        is_valid(model)]
+            yield from sorted(model.__name__.lower() for model in models if
+                              is_valid(model))
     return ValidModelNames()
 
 
