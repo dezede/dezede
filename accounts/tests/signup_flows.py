@@ -103,7 +103,7 @@ class SignupFlowsTestCase(SignupTestCase):
         self.assertEqual(granted_mail.to, ['new@example.com'])
         self.assertEqual(
             granted_mail.subject, 'Accès autorisé à l’administration')
-        self.assertIn(reverse('admin:index'), granted_mail.body)
+        self.assertIn(reverse('wagtailadmin_home'), granted_mail.body)
         user = self.reload(user)
         self.assertTrue(user.is_staff)
         for perm in self.perms:

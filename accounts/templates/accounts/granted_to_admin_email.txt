@@ -1,6 +1,6 @@
 {% load i18n %}
 
-{% url 'admin:index' as admin_index_url %}
+{% url 'wagtailadmin_home' as admin_index_url %}
 {% blocktrans with user_first_name=user.first_name %}
 Bonjour {{ user_first_name }},
 

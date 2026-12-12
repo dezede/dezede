@@ -16,7 +16,7 @@
         L’utilisateur « {{ object }} » fait déjà partie de l’équipe !
       {% endblocktrans %}
     {% else %}
-      {% url 'admin:accounts_hierarchicuser_change' object.pk as change_user_url %}
+      {% url 'wagtailusers_users:edit' object.pk as change_user_url %}
       {% blocktrans %}
         {{ user }}, l’utilisateur « {{ object }} »
         a été autorisé à accéder à l’interface d'administration suite à votre
