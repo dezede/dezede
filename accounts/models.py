@@ -63,10 +63,22 @@ def _get_valid_modelnames_func(autorites_only=True):
         return b
 
     class ValidModelNames:
+        # The migration autodetector compares this with the tuple stored in
+        # migrations; without it, every run proposes a new AlterField.
+        def __eq__(self, other):
+            try:
+                return tuple(self) == tuple(other)
+            except TypeError:
+                return NotImplemented
+
+        __hash__ = object.__hash__
+
         def __iter__(self):
+            # Sorted, because set order changes on every start and would make
+            # makemigrations propose a new AlterField each time.
             models = frozenset(apps.get_models())
-            yield from [model.__name__.lower() for model in models if
-                        is_valid(model)]
+            yield from sorted(model.__name__.lower() for model in models if
+                              is_valid(model))
     return ValidModelNames()
 
 
@@ -90,7 +102,8 @@ class HierarchicUser(Indexed, TreeModelMixin, AbstractUser):
     mentor = ForeignKey(
         'self', null=True, blank=True, related_name='disciples',
         verbose_name=_('responsable scientifique'),
-        limit_choices_to={'willing_to_be_mentor__exact': True},
+        limit_choices_to={
+            'willing_to_be_mentor': True, 'is_active': True, 'is_staff': True},
         on_delete=CASCADE)
     path = PathField(
         order_by=['last_name', 'first_name', 'username'],
@@ -163,6 +176,22 @@ class HierarchicUser(Indexed, TreeModelMixin, AbstractUser):
 
     def email_link(self):
         return href(f'mailto:{self.email}', self.email)
+
+    # Users pick their own groups at signup and can self-activate by e-mail,
+    # so permissions only count once a mentor's grant has set is_staff.
+    def has_perm(self, perm, obj=None):
+        if self.is_active and self.is_superuser:
+            return True
+        if not self.is_staff:
+            return False
+        return super().has_perm(perm, obj)
+
+    def has_module_perms(self, app_label):
+        if self.is_active and self.is_superuser:
+            return True
+        if not self.is_staff:
+            return False
+        return super().has_module_perms(app_label)
 
     def dossiers_edites(self):
         return apps.get_model('dossiers.Dossier').objects.filter(

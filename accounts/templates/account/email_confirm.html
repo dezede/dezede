@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% load i18n %}
+
+{% block header %}
+  <h1>
+    {% block title %}
+      {% if confirmation %}
+        {% trans 'Confirmation de votre adresse e-mail' %}
+      {% else %}
+        {% trans 'Lien de confirmation invalide' %}
+      {% endif %}
+    {% endblock %}
+  </h1>
+{% endblock %}
+
+{% block content %}
+  {% if confirmation %}
+    <p>
+      {% blocktrans with email=confirmation.email_address.email %}
+        Veuillez confirmer que {{ email }} est bien votre adresse e-mail.
+      {% endblocktrans %}
+    </p>
+    <form method="post"
+          action="{% url 'account_confirm_email' confirmation.key %}">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-primary">
+        {% trans 'Confirmer' %}
+      </button>
+    </form>
+  {% else %}
+    <p>{% trans 'Ce lien de confirmation a expiré ou n’est pas valide.' %}</p>
+    <p>
+      {% url 'account_login' as login_url %}
+      {% blocktrans %}
+        <a href="{{ login_url }}">Connectez-vous</a> :
+        si votre adresse n’est pas encore confirmée,
+        un nouvel e-mail de confirmation vous sera envoyé.
+      {% endblocktrans %}
+    </p>
+  {% endif %}
+{% endblock %}

@@ -19,6 +19,9 @@
     "@mui/x-data-grid": "^9.9.0",
     "@mui/x-tree-view": "^9.9.0",
     "@types/leaflet": "^1.9.21",
+    "@types/node": "^24.10.2",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
     "leaflet": "^1.9.4",
     "next": "16.2.10",
     "next-intl": "^4.13.0",
@@ -26,16 +29,13 @@
     "react-dom": "19.2.1",
     "react-leaflet": "^5.0.0",
     "react-virtuoso": "^4.18.7",
-    "react-zoom-pan-pinch": "^3.7.0"
+    "react-zoom-pan-pinch": "^3.7.0",
+    "typescript": "^5"
   },
   "devDependencies": {
-    "@types/node": "^24.10.2",
-    "@types/react": "19.2.7",
-    "@types/react-dom": "19.2.3",
     "eslint": "^9",
     "eslint-config-next": "16.2.10",
-    "prettier": "^3.7.4",
-    "typescript": "^5"
+    "prettier": "^3.7.4"
   },
   "overrides": {
     "@types/react": "19.2.7",

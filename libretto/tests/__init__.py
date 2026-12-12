@@ -6,3 +6,6 @@ from .models import *
 from .ownership import *
 from .revisions import *
 from .visibilite import *
+from .evenement_list import *
+from .pages import *
+from .statiques import *

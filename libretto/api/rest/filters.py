@@ -40,11 +40,14 @@ def filter_evenements_queryset(qs, data, request=None):
 
     try:
         start, end = int(data.get('dates_0')), int(data.get('dates_1'))
+        if not (datetime.MINYEAR <= start <= datetime.MAXYEAR
+                and datetime.MINYEAR <= end <= datetime.MAXYEAR):
+            raise ValueError
         if data.get('par_saison', 'False') == 'True':
             qs &= Saison.objects.between_years(start, end).evenements()
         else:
             qs = qs.filter(
-                debut_date__range=(f'{start}-1-1', f'{end}-12-31'))
+                debut_date__range=(f'{start:04d}-01-01', f'{end:04d}-12-31'))
     except (TypeError, ValueError):
         pass
 

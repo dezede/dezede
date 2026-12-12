@@ -144,23 +144,56 @@ class HTMLAnnotatedCharList(list):
 
     def annotate(self, start, end, start_tag, end_tag):
         appended = Appended()
+        start_pos = None
 
-        def append_tag(tag, text_char):
-            for tag_c in tag:
-                self.append(HTMLAnnotatedChar(
-                    tag_c, is_tag=True,
-                    names=text_char.names, classes=text_char.classes))
+        def make_tag(tag, text_char):
+            return [HTMLAnnotatedChar(
+                tag_c, is_tag=True,
+                names=text_char.names, classes=text_char.classes)
+                for tag_c in tag]
+
+        def end_insertion_index():
+            # Our end tag must not cross other tags. A closing tag with no
+            # opening tag after our start tag closes an element opened before
+            # us, so our end tag goes before it. An element opened after us
+            # and still open has to be left out too, unless that would drop
+            # text out of the annotation.
+            # Plain list access: __getitem__ is overridden to wrap results.
+            chars = tuple(self)
+            open_starts = []
+            i = start_pos + len(start_tag)
+            while i < len(chars):
+                if not chars[i].is_tag:
+                    i += 1
+                    continue
+                j = i
+                while chars[j] != '>':
+                    j += 1
+                tag = ''.join(chars[i:j + 1])
+                if tag.startswith('</'):
+                    if not open_starts:
+                        return i
+                    open_starts.pop()
+                elif not tag.endswith('/>'):
+                    open_starts.append(i)
+                i = j + 1
+            if open_starts and all(c.is_tag for c in chars[open_starts[0]:]):
+                return open_starts[0]
+            return len(chars)
 
         def append_start(text_c=HTMLAnnotatedChar()):
+            nonlocal start_pos
             if not appended.start:
-                append_tag(start_tag, text_c)
+                start_pos = len(self)
+                self.extend(make_tag(start_tag, text_c))
                 appended.start = True
 
         def append_end(text_c=HTMLAnnotatedChar()):
             if not appended.end:
                 if not appended.start:
                     append_start(text_c)
-                append_tag(end_tag, text_c)
+                i = end_insertion_index()
+                self[i:i] = make_tag(end_tag, text_c)
                 appended.end = True
 
         text_index = 0

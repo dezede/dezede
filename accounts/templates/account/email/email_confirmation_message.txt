@@ -1,0 +1,14 @@
+{% autoescape off %}Bonjour,
+
+Quelqu’un vient d’essayer de se connecter au compte « {{ user.username }} » sur Dezède. Ce compte utilise cette adresse e-mail, qui n’a pas encore été confirmée.
+
+Pour la confirmer, ouvrez ce lien :
+{{ activate_url }}
+
+Vous pourrez ensuite vous connecter normalement.
+
+Si vous n’êtes pas à l’origine de cette connexion, ignorez cet e-mail.
+
+L’équipe Dezède
+https://{{ current_site.domain }}
+{% endautoescape %}

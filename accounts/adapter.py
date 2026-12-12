@@ -1,4 +1,5 @@
 from allauth.account.adapter import DefaultAccountAdapter
+from allauth.account.utils import has_verified_email, send_email_confirmation
 from django.utils.timezone import now
 
 from examens.models import TakenExam
@@ -26,6 +27,19 @@ class HierarchicUserAdapter(DefaultAccountAdapter):
         exam.save()
 
         return user
+
+    def pre_login(self, request, user, *, email_verification, signal_kwargs,
+                  email, signup, redirect_url):
+        # allauth rejects inactive users before sending the confirmation
+        # mail, but confirming the e-mail is what activates our users.
+        if signup and not user.is_active and not has_verified_email(
+                user, email):
+            send_email_confirmation(request, user, signup=True, email=email)
+            return self.respond_email_verification_sent(request, user)
+        return super().pre_login(
+            request, user, email_verification=email_verification,
+            signal_kwargs=signal_kwargs, email=email, signup=signup,
+            redirect_url=redirect_url)
 
     def confirm_email(self, request, email_address):
         super(HierarchicUserAdapter, self).confirm_email(request,

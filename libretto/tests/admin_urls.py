@@ -68,8 +68,9 @@ class AdminUrlsTestCase(TestCase):
 
     def testOnlyTheOwnerGetsUrlsWithTheSamePermissions(self):
         User = get_user_model()
-        proprietaire = User.objects.create_user('proprietaire', 'p@x.fr')
-        voisin = User.objects.create_user('voisin', 'v@x.fr')
+        proprietaire = User.objects.create_user(
+            'proprietaire', 'p@x.fr', is_staff=True)
+        voisin = User.objects.create_user('voisin', 'v@x.fr', is_staff=True)
         permissions = Permission.objects.filter(
             content_type__app_label='libretto',
             codename__in=('change_evenement', 'delete_evenement'))

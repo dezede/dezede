@@ -40,7 +40,7 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='level',
             name='sources',
-            field=models.ManyToManyField(verbose_name='sources', related_name='_level_sources_+', to='libretto.Source', through='examens.LevelSource'),
+            field=models.ManyToManyField(verbose_name='sources', related_name='+', to='libretto.Source', through='examens.LevelSource'),
         ),
         migrations.AlterField(
             model_name='levelsource',

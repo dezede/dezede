@@ -3,7 +3,7 @@ from .utils import new, CommonTestCase
 
 
 class IndividuTestCase(CommonTestCase):
-    model = Oeuvre
+    model = Individu
 
     def setUp(self):
         self.moliere = new(Individu, nom='Poquelin', prenoms='Jean-Baptiste',

@@ -34,7 +34,10 @@ class GrantToAdmin(DetailView):
         context = super(GrantToAdmin, self).get_context_data(**kwargs)
         current_user = self.request.user
         user_to_be_granted = self.object
-        if current_user != user_to_be_granted.mentor:
+        # The mentor must be trusted staff: anyone can tick the mentor
+        # checkbox at signup.
+        if current_user != user_to_be_granted.mentor or not (
+                current_user.is_active and current_user.is_staff):
             raise PermissionDenied
         if user_to_be_granted.is_staff:
             context['already_staff'] = True

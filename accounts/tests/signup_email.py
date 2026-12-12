@@ -17,6 +17,7 @@ class SignupTakenEmailTestCase(TestCase):
         self.mentor = HierarchicUser.objects.create_user(
             'mentor', 'mentor@example.com', 'empty')
         self.mentor.willing_to_be_mentor = True
+        self.mentor.is_staff = True
         self.mentor.save()
         self.group = Group.objects.create(name='test')
 

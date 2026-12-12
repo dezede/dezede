@@ -36,6 +36,6 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='hierarchicuser',
             name='content_type',
-            field=models.ForeignKey(blank=True, limit_choices_to={'model__in': ('ensemble', 'lieu', 'oeuvre', 'partie', 'evenement', 'source', 'individu', 'profession')}, null=True, on_delete=django.db.models.deletion.CASCADE, to='contenttypes.contenttype', verbose_name='type d’autorité associée'),
+            field=models.ForeignKey(blank=True, limit_choices_to={'model__in': ('ensemble', 'evenement', 'individu', 'lieu', 'oeuvre', 'partie', 'profession', 'source')}, null=True, on_delete=django.db.models.deletion.CASCADE, to='contenttypes.contenttype', verbose_name='type d’autorité associée'),
         ),
     ]

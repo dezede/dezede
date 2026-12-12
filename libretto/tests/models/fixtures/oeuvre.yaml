@@ -8,10 +8,6 @@
     titre: Carmen
     genre: 1
     slug: 1
-    lft: 0
-    rght: 0
-    tree_id: 0
-    level: 0
 - model: libretto.Partie
   pk: 1
   fields:
@@ -46,10 +42,6 @@
     type_extrait: 1
     numero_extrait: 1
     slug: 2
-    lft: 0
-    rght: 0
-    tree_id: 0
-    level: 0
 
 
 - model: libretto.GenreDOeuvre
@@ -65,10 +57,6 @@
     genre: 2
     incipit: L’amour est un oiseau rebelle
     slug: 3
-    lft: 0
-    rght: 0
-    tree_id: 0
-    level: 0
 - model: libretto.Partie
   pk: 3
   fields:
@@ -102,10 +90,6 @@
   fields:
     genre: 3
     slug: 4
-    lft: 0
-    rght: 0
-    tree_id: 0
-    level: 0
 - model: libretto.Pupitre
   fields:
     oeuvre: 4
@@ -124,10 +108,6 @@
     numero: 5
     opus: 107
     slug: 5
-    lft: 0
-    rght: 0
-    tree_id: 0
-    level: 0
 
 
 - model: libretto.GenreDOeuvre
@@ -145,7 +125,3 @@
     genre: 5
     coupe: cinq actes et en vers
     slug: 6
-    lft: 0
-    rght: 0
-    tree_id: 0
-    level: 0

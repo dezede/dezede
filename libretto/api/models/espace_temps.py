@@ -154,11 +154,3 @@ def parse_ancrage(ancrage_str, prefix='', commit=False):
             return data
 
     return {f'{prefix}date_approx': ancrage_str}
-
-
-def build_ancrage(ancrage, ancrage_str, commit=True):
-    kwargs = parse_ancrage(ancrage_str, commit=commit)
-    for k, v in kwargs.items():
-        setattr(ancrage, k, v)
-    if commit:
-        ancrage.instance.save()

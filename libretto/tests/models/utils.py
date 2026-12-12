@@ -47,10 +47,10 @@ class CommonTestCase(TestCase):
     def assertSendForm(self, url, method='post'):
         soup = BeautifulSoup(self.client.get(url).content, 'html.parser')
 
-        forms = soup.find_all('form')
-        self.assertEqual(len(forms), 1)
-        inputs = forms[0].find_all('input',
-                                   attrs={'name': True, 'value': True})
+        # Admin pages also hold other forms, such as the logout form.
+        form = soup.find('form', id=f'{self.model_name}_form')
+        self.assertIsNotNone(form)
+        inputs = form.find_all('input', attrs={'name': True, 'value': True})
 
         data = {input['name']: input['value']
                 for input in inputs if input['type'] not in ['submit']}
