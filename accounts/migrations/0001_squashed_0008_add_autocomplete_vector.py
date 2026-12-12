@@ -155,7 +155,7 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='hierarchicuser',
             name='mentor',
-            field=models.ForeignKey(blank=True, limit_choices_to={'willing_to_be_mentor__exact': True}, null=True, on_delete=django.db.models.deletion.CASCADE, related_name='disciples', to=settings.AUTH_USER_MODEL, verbose_name='responsable scientifique'),
+            field=models.ForeignKey(blank=True, limit_choices_to={'willing_to_be_mentor': True, 'is_active': True, 'is_staff': True}, null=True, on_delete=django.db.models.deletion.CASCADE, related_name='disciples', to=settings.AUTH_USER_MODEL, verbose_name='responsable scientifique'),
         ),
         migrations.AlterField(
             model_name='hierarchicuser',

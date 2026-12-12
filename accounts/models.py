@@ -90,7 +90,8 @@ class HierarchicUser(Indexed, TreeModelMixin, AbstractUser):
     mentor = ForeignKey(
         'self', null=True, blank=True, related_name='disciples',
         verbose_name=_('responsable scientifique'),
-        limit_choices_to={'willing_to_be_mentor__exact': True},
+        limit_choices_to={
+            'willing_to_be_mentor': True, 'is_active': True, 'is_staff': True},
         on_delete=CASCADE)
     path = PathField(
         order_by=['last_name', 'first_name', 'username'],
