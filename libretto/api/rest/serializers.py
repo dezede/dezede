@@ -3,13 +3,13 @@ from rest_framework.fields import ReadOnlyField, SerializerMethodField
 from rest_framework.relations import (
     HyperlinkedIdentityField, StringRelatedField, PrimaryKeyRelatedField
 )
-from rest_framework.reverse import reverse
 from rest_framework.serializers import (
     HyperlinkedModelSerializer, ModelSerializer,
 )
 
 from libretto.api.rest.serializer_fields import SpaceTimeSerializer
 
+from ...admin_urls import get_admin_urls
 from ...models import *
 
 
@@ -21,23 +21,24 @@ class CommonSerializer(ModelSerializer):
     can_change = SerializerMethodField()
     can_delete = SerializerMethodField()
 
-    def _get_base_admin_url(self, obj):
-        return f'admin:{obj._meta.app_label}_{obj._meta.model_name}'
+    def _admin_urls(self, obj):
+        # Four fields ask for them, and each answer costs queries.
+        cache = self.__dict__.setdefault('_admin_urls_by_object', {})
+        key = (obj._meta.label, obj.pk)
+        if key not in cache:
+            cache[key] = get_admin_urls(self.context['request'].user, obj)
+        return cache[key]
 
-    def get_url(self, viewname, *args, **kwargs):
-        return self.context['request'].build_absolute_uri(reverse(
-            viewname, args=args, kwargs=kwargs,
-        ))
+    def _absolute_admin_url(self, url):
+        if url is None:
+            return None
+        return self.context['request'].build_absolute_uri(url)
 
     def get_change_url(self, obj):
-        return self.get_url(
-            f'{self._get_base_admin_url(obj)}_change', obj.pk,
-        )
+        return self._absolute_admin_url(self._admin_urls(obj)[0])
 
     def get_delete_url(self, obj):
-        return self.get_url(
-            f'{self._get_base_admin_url(obj)}_delete', obj.pk,
-        )
+        return self._absolute_admin_url(self._admin_urls(obj)[1])
 
     def has_perm(self, permission, obj):
         return self.context['request'].user.has_perm(permission, obj=obj)
@@ -48,14 +49,10 @@ class CommonSerializer(ModelSerializer):
         )
 
     def get_can_change(self, obj):
-        return self.has_perm(
-            f'libretto.change_{obj._meta.model_name}', obj,
-        )
+        return self._admin_urls(obj)[0] is not None
 
     def get_can_delete(self, obj):
-        return self.has_perm(
-            f'libretto.delete_{obj._meta.model_name}', obj,
-        )
+        return self._admin_urls(obj)[1] is not None
 
 
 class IndividuSerializer(HyperlinkedModelSerializer):

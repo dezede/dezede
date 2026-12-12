@@ -1,11 +1,14 @@
 from datetime import date
+from urllib.parse import urlsplit
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser, Permission
+from django.core.exceptions import ValidationError
 from django.test import TestCase
-from django.urls import resolve
+from django.urls import resolve, reverse
 
 from ..admin_urls import get_admin_urls
+from common.utils.file import FileAnalyzer
 from ..models import *
 
 
@@ -109,3 +112,49 @@ class AdminUrlsTestCase(TestCase):
                 self.assertFalse(data['can_delete'])
                 self.assertIsNone(data['change_url'])
                 self.assertIsNone(data['delete_url'])
+
+    def assertAbsoluteWagtailUrl(self, url, obj, url_name):
+        self.assertTrue(url.startswith('http://testserver/'), url)
+        self.assertWagtailUrl(urlsplit(url).path, obj, url_name)
+
+    def testLegacyApiDetailsGiveAbsoluteWagtailUrlsToSuperuser(self):
+        self.client.force_login(self.super)
+        for nom, route in (('source', '/api/sources/{}/'),
+                           ('partie', '/api/parties/{}/')):
+            obj = self.objets[nom][0]
+            with self.subTest(nom):
+                response = self.client.get(
+                    route.format(obj.pk), {'format': 'json'})
+                self.assertEqual(response.status_code, 200)
+                data = response.json()
+                self.assertTrue(data['can_change'])
+                self.assertTrue(data['can_delete'])
+                self.assertAbsoluteWagtailUrl(data['change_url'], obj, 'edit')
+                self.assertAbsoluteWagtailUrl(data['delete_url'], obj, 'delete')
+
+    def testLegacyApiDetailsGiveNoUrlToAnonymous(self):
+        for nom, route in (('source', '/api/sources/{}/'),
+                           ('partie', '/api/parties/{}/')):
+            obj = self.objets[nom][0]
+            with self.subTest(nom):
+                response = self.client.get(
+                    route.format(obj.pk), {'format': 'json'})
+                self.assertEqual(response.status_code, 200)
+                data = response.json()
+                self.assertFalse(data['can_change'])
+                self.assertFalse(data['can_delete'])
+                self.assertIsNone(data['change_url'])
+                self.assertIsNone(data['delete_url'])
+
+    def testSourceCleanLinksToWagtailAudioAndVideoForms(self):
+        source = self.objets['source'][0]
+        source.updated_media_info = True
+        for type_fichier, url_name in (
+                (FileAnalyzer.AUDIO, 'wagtailsnippets_libretto_audio:add'),
+                (FileAnalyzer.VIDEO, 'wagtailsnippets_libretto_video:add')):
+            with self.subTest(url_name):
+                source.type_fichier = type_fichier
+                with self.assertRaises(ValidationError) as cm:
+                    source.clean()
+                self.assertIn(
+                    f'href="{reverse(url_name)}"', cm.exception.messages[0])

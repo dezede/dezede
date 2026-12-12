@@ -12,7 +12,7 @@ from django.db.models import (
 )
 from django.urls import reverse
 from django.utils.functional import cached_property
-from django.utils.html import strip_tags
+from django.utils.html import format_html, strip_tags
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext, gettext_lazy as _
 from easy_thumbnails.alias import aliases
@@ -557,17 +557,19 @@ class Source(Indexed, ClusterableModel, AutoriteModel):
             self.updated_media_info = True
         if self.is_audio() and not isinstance(self, Audio):
             raise ValidationError({
-                'fichier': mark_safe(_(
-                    'Impossible de mettre un fichier audio dans une source. '
-                    '<a href="/admin/libretto/audio/add/">Créez un audio</a> à la place.'
-                )),
+                'fichier': format_html(
+                    _('Impossible de mettre un fichier audio dans une source. '
+                      '<a href="{url}">Créez un audio</a> à la place.'),
+                    url=reverse('wagtailsnippets_libretto_audio:add'),
+                ),
             })
         if self.is_video() and not isinstance(self, Video):
             raise ValidationError({
-                'fichier': mark_safe(_(
-                    'Impossible de mettre un fichier vidéo dans une source. '
-                    '<a href="/admin/libretto/video/add/">Créez une vidéo</a> à la place.'
-                )),
+                'fichier': format_html(
+                    _('Impossible de mettre un fichier vidéo dans une source. '
+                      '<a href="{url}">Créez une vidéo</a> à la place.'),
+                    url=reverse('wagtailsnippets_libretto_video:add'),
+                ),
             })
 
     @cached_property

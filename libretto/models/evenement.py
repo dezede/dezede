@@ -165,19 +165,8 @@ class ElementDeDistribution(CommonModel):
             return strip_tags(out)
         return mark_safe(out)
 
-    def related_label(self):
-        return self.get_change_link()
-
     def title(self):
         return str(self)
-
-    def get_change_url(self):
-        return reverse(
-            'admin:libretto_elementdedistribution_change', args=(self.pk,),
-        )
-
-    def get_change_link(self):
-        return href(self.get_change_url(), str(self), new_tab=True)
 
 
 class TypeDeCaracteristiqueDeProgramme(Indexed, RevisionModel, CommonModel):
@@ -778,10 +767,6 @@ class Evenement(Indexed, ClusterableModel, AutoriteModel):
         out = capfirst(out)
         out += f'\u00A0> {self.html(False)}'
         return strip_tags(out)
-
-    def related_label(self):
-        return href(reverse('admin:libretto_evenement_change',
-                            args=(self.pk,)), str(self), new_tab=True)
 
     def title(self):
         return str(self)
