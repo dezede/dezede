@@ -8,3 +8,4 @@ from .email_confirm import EmailConfirmLinkTestCase
 from .signup_flows import (
     SignupFlowsTestCase, SignupMailTestCase, SignupExamTestCase)
 from .mentors import MentorTrustTestCase
+from .password_change import PasswordSetTestCase
