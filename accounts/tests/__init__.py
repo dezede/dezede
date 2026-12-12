@@ -11,3 +11,4 @@ from .mentors import MentorTrustTestCase
 from .password_change import PasswordSetTestCase
 from .pages import AllauthPagesTestCase
 from .password_reset_flow import PasswordResetFlowTestCase
+from .login import LoginTestCase
