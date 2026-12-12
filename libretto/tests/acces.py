@@ -98,8 +98,9 @@ class AccesTestCase(TestCase):
 class AccesPagesTestCase(AccesTestCase):
     """Une page publiée est vue par tous. Une page non publiée donne 404 à
     l’anonyme et à un autre staff, 200 au propriétaire et au superutilisateur.
-    Les boutons modifier et supprimer ne sont montrés qu’au propriétaire et
-    au superutilisateur, et pointent vers une vue existante."""
+    Chaque page montre au propriétaire et au superutilisateur exactement un
+    bouton modifier et un bouton supprimer, publiée ou non, qui pointent vers
+    une vue existante. L’anonyme et un autre staff n’en voient jamais."""
 
     def setUp(self):
         super().setUp()
@@ -168,12 +169,10 @@ class AccesPagesTestCase(AccesTestCase):
                                 self.assertEqual(boutons or ([], []),
                                                  ([], []))
                                 continue
-                            if boutons is None:
-                                continue
+                            self.assertIsNotNone(boutons)
                             modifier, supprimer = boutons
-                            if role == 'super':
-                                self.assertEqual(len(modifier), 1)
-                                self.assertEqual(len(supprimer), 1)
+                            self.assertEqual(len(modifier), 1)
+                            self.assertEqual(len(supprimer), 1)
                             for href in modifier + supprimer:
                                 self._verifier_resolution(href)
 
@@ -197,9 +196,9 @@ class AccesPagesTestCase(AccesTestCase):
 class AccesApiTestCase(AccesTestCase):
     """Une fiche de l’API est visible par tous si elle est publiée. Sinon,
     seuls le propriétaire et le superutilisateur la voient. Les indicateurs
-    can_change/can_delete et les liens d’administration ne sont jamais
-    donnés à l’anonyme ni à un autre staff, et le superutilisateur a des
-    liens qui mènent à une vue."""
+    can_change/can_delete sont faux et change_url/delete_url sont None pour
+    l’anonyme et pour un autre staff. Le propriétaire et le superutilisateur
+    ont les deux indicateurs vrais et des liens qui mènent à une vue."""
 
     AVEC_INDICATEURS = ('source', 'profession', 'evenement', 'partie')
     PREFIXES = {
@@ -246,16 +245,19 @@ class AccesApiTestCase(AccesTestCase):
                         continue
                     donnees = reponse.json()
                     with self.subTest(nom=nom, role=role, pk=objet.pk):
-                        if role == 'super':
+                        if role in ROLES_QUI_VOIENT_LE_NON_PUBLIE:
                             self.assertTrue(donnees['can_change'])
                             self.assertTrue(donnees['can_delete'])
                             for cle in ('change_url', 'delete_url'):
                                 self._verifier_resolution(donnees[cle])
-                        elif role in ('anonyme', 'autre'):
+                        else:
                             self.assertFalse(donnees['can_change'])
                             self.assertFalse(donnees['can_delete'])
+                            self.assertIsNone(donnees['change_url'])
+                            self.assertIsNone(donnees['delete_url'])
 
     def testFicheUtilisateur(self):
+        """Seul le superutilisateur peut modifier la fiche d’un utilisateur."""
         autre = self.utilisateurs['autre']
         for role in ROLES:
             self._se_connecter_comme(role)
@@ -269,6 +271,8 @@ class AccesApiTestCase(AccesTestCase):
                     self.assertTrue(donnees['can_change'])
                     self._verifier_resolution(donnees['change_url'])
                     self._verifier_resolution(donnees['delete_url'])
-                elif role in ('anonyme', 'autre'):
+                else:
                     self.assertFalse(donnees['can_change'])
                     self.assertFalse(donnees['can_delete'])
+                    self.assertIsNone(donnees['change_url'])
+                    self.assertIsNone(donnees['delete_url'])
