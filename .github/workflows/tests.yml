@@ -69,12 +69,12 @@ jobs:
       - name: Run Cypress
         run: |
           mkdir -p cypress/screenshots cypress/videos
-          # The cypress/included tag must match cypress/package.json.
+          version=$(jq -r .devDependencies.cypress cypress/package.json)
           docker run --rm --network dezede-ci_internal \
             --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -e CYPRESS_BASE_URL=http://django:8000 \
             -v "$PWD/cypress:/e2e" -w /e2e \
-            cypress/included:16.5.1
+            "cypress/included:$version"
       - name: Upload screenshots and videos
         if: failure()
         uses: actions/upload-artifact@v7
