@@ -9,3 +9,4 @@ from .signup_flows import (
     SignupFlowsTestCase, SignupMailTestCase, SignupExamTestCase)
 from .mentors import MentorTrustTestCase
 from .password_change import PasswordSetTestCase
+from .pages import AllauthPagesTestCase
