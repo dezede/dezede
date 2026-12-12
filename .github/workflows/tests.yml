@@ -62,13 +62,6 @@ jobs:
         run: $COMPOSE run --rm migrate
       - name: Load the demo data
         run: $COMPOSE run --rm --no-deps -T django ./manage.py seed_demo
-      # Signing in is refused until the e-mail address is verified, and the
-      # map is only offered to signed-in users.
-      - name: Verify the demo account's e-mail address
-        run: |
-          $COMPOSE run --rm --no-deps -T django ./manage.py shell -c "
-          from allauth.account.models import EmailAddress
-          EmailAddress.objects.filter(user__username='demo').update(verified=True, primary=True)"
       # The dev server, reached directly: it serves the static files itself,
       # and the public nginx rate limit (1r/s) and Anubis stay out of the way.
       - name: Start Django

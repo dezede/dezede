@@ -4,7 +4,8 @@ describe('Map and tree', () => {
     cy.visit('/connexion')
     cy.get('input[name="login"]').type('demo')
     cy.get('input[name="password"]').type('admin{enter}')
-    cy.location('pathname').should('not.eq', '/connexion')
+    // A refused sign-in stays on /connexion/ or goes to /confirmation-email/.
+    cy.location('pathname').should('not.match', /^\/(connexion|confirmation-email)/)
 
     cy.visit('/evenements/?show_map=True')
     cy.get('#map .leaflet-container, #map.leaflet-container').should('exist')

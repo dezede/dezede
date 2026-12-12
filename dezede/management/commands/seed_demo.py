@@ -18,6 +18,7 @@ from decimal import Decimal
 from io import BytesIO
 
 from PIL import Image as PILImage, ImageDraw
+from allauth.account.models import EmailAddress
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.sites.models import Site as DjangoSite
 from django.contrib.gis.geos import Point
@@ -167,6 +168,8 @@ def load_demo_data(images: dict):
     demo = HierarchicUser.objects.create_superuser(
         username=DEMO_USERNAME, email=DEMO_EMAIL, password=DEMO_PASSWORD,
         first_name='Démo', last_name='Dezède')
+    # Sign-in is refused until the e-mail address is verified.
+    EmailAddress.objects.create(user=demo, email=DEMO_EMAIL, verified=True, primary=True)
 
     # Places.
     pays, ville, institution, salle, hotel = (
