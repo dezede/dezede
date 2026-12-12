@@ -36,7 +36,7 @@ from correspondence.models import (
     Letter, LetterCorpus, LetterImage, LetterIndex, LetterRecipient, LetterSender)
 from dezede.models import Diapositive
 from dossiers.models import (
-    CategorieDeDossiers, Dossier, DossierDEvenements, DossierDOeuvres)
+    CategorieDeDossiers, Dossier, KIND_EVENEMENTS, KIND_OEUVRES)
 from examens.models import Level, LevelSource
 from libretto.models import (
     Auteur, ElementDeDistribution, ElementDeProgramme, Ensemble, Evenement,
@@ -137,7 +137,7 @@ def delete_demo_records():
     Diapositive._base_manager.filter(owner=demo).delete()
     WagtailImage.objects.filter(uploaded_by_user=demo).delete()
     # Files that the database does not delete with their records.
-    for model, field_name in [(Source, 'fichier'), (Dossier, 'logo')]:
+    for model, field_name in [(Source, 'fichier'), (Dossier, 'image_couverture')]:
         for record in model._base_manager.filter(owner=demo):
             getattr(record, field_name).delete(save=False)
     for model in reversed(owned_models()):
@@ -379,9 +379,10 @@ def load_demo_data(images: dict):
     # Dossiers.
     concerts = CategorieDeDossiers.objects.create(owner=demo, nom='Concerts et spectacles', position=1)
     repertoire = CategorieDeDossiers.objects.create(owner=demo, nom='Répertoire', position=2)
-    dossier = DossierDEvenements(
+    dossier = Dossier(
         owner=demo, categorie=concerts, titre='Concerts de la rue Saint-Honoré',
-        titre_court='Concerts 1771-1773', slug='concerts-rue-saint-honore', position=1,
+        types_de_donnees=[KIND_EVENEMENTS], titre_court='Concerts 1771-1773',
+        slug='concerts-rue-saint-honore', position=1,
         debut=date(1771, 1, 1), fin=date(1773, 12, 31), circonstance='Concerts de carême',
         presentation='<p>De 1771 à 1773, la Société des Amateurs donne chaque année une série '
                      'de concerts de carême dans une salle de la rue Saint-Honoré. Ce dossier '
@@ -390,7 +391,7 @@ def load_demo_data(images: dict):
         contexte='<p>Les concerts par souscription se développent à Paris dans les années 1770, '
                  'hors des théâtres et de l’Académie royale.</p>',
         bibliographie='<p>Documents de démonstration, sans valeur historique.</p>')
-    dossier.logo.save(*image_file(images, 'harpsichord'), save=False)
+    dossier.image_couverture.save(*image_file(images, 'harpsichord'), save=False)
     dossier.save()
     dossier.editeurs_scientifiques.set([demo])
     dossier.evenements.set([concert, premiere])
@@ -399,9 +400,9 @@ def load_demo_data(images: dict):
     dossier.lieux.set([grand_manege, theatre])
     dossier.sources.set([affiche, annonce])
 
-    soirees = DossierDEvenements(
+    soirees = Dossier(
         owner=demo, parent=dossier, titre='Soirées privées', titre_court='Soirées privées',
-        slug='soirees-privees', position=1,
+        types_de_donnees=[KIND_EVENEMENTS], slug='soirees-privees', position=1,
         presentation='<p>Les soirées données chez des particuliers complètent la saison publique. '
                      'Leur programme n’est connu que de manière incomplète.</p>')
     soirees.save()
@@ -409,12 +410,13 @@ def load_demo_data(images: dict):
     soirees.evenements.set([soiree])
     soirees.individus.set([lenoir])
 
-    opera_dossier = DossierDOeuvres(
+    opera_dossier = Dossier(
         owner=demo, categorie=repertoire, titre='Lambert Delorme à l’Opéra-Comique',
-        titre_court='Delorme, opéras-comiques', slug='delorme-operas-comiques', position=1,
+        types_de_donnees=[KIND_OEUVRES], titre_court='Delorme, opéras-comiques',
+        slug='delorme-operas-comiques', position=1,
         presentation='<p>Ce dossier présente <em>Le Bouquet de Flore</em>, opéra-comique de Lambert '
                      'Delorme sur un livret de Corentin Aubrac, et sa création en 1772.</p>')
-    opera_dossier.logo.save(*image_file(images, 'opera'), save=False)
+    opera_dossier.image_couverture.save(*image_file(images, 'opera'), save=False)
     opera_dossier.save()
     opera_dossier.editeurs_scientifiques.set([demo])
     opera_dossier.oeuvres.set([bouquet])
