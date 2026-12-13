@@ -343,13 +343,12 @@ WAGTAILSEARCH_BACKENDS = {
     },
 }
 
-# TODO: add strikethrough to one of the editors
 WAGTAILADMIN_RICH_TEXT_EDITORS = {
     "default": {
         "WIDGET": "wagtail.admin.rich_text.DraftailRichTextArea",
         'OPTIONS': {
             'features': [
-                'h2', 'h3', 'h4', 'bold', 'italic', 'ol', 'ul', 'superscript', 'small-caps',
+                'h2', 'h3', 'h4', 'bold', 'italic', 'strikethrough', 'ol', 'ul', 'superscript', 'small-caps',
                 'hr', 'link', 'document-link', 'image', 'embed',
                 'blockquote', 'note-anchor', 'note-reference', 'nbsp',
                 'individu-link', 'ensemble-link', 'lieu-link', 'oeuvre-link', 'partie-link', 'evenement-link', 'source-link',

@@ -327,3 +327,20 @@ class NbspFeatureTestCase(SimpleTestCase):
         icons = get_icons()
         self.assertIn('id="icon-nbsp"', icons)
         self.assertIn('id="icon-narrow-nbsp"', icons)
+
+
+class StrikethroughFeatureTestCase(SimpleTestCase):
+    def _inline_styles(self, name):
+        widget = DraftailRichTextArea(features=editor_features(name))
+        return [style['type'] for style in widget.options.get('inlineStyles', [])]
+
+    def test_only_the_default_editor_has_it(self):
+        self.assertIn('STRIKETHROUGH', self._inline_styles('default'))
+        for name in ('transcription', 'edition'):
+            with self.subTest(editor=name):
+                self.assertNotIn('STRIKETHROUGH', self._inline_styles(name))
+
+    def test_strikethrough_survives_the_contentstate_round_trip(self):
+        converter = ContentstateConverter(editor_features('default'))
+        state = converter.from_database_format('<p>Froh : <s>Gaston Dubois</s> Nansen</p>')
+        self.assertIn('<s>Gaston Dubois</s>', converter.to_database_format(state))
