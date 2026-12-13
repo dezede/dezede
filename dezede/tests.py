@@ -2,6 +2,7 @@ from io import BytesIO
 from tempfile import TemporaryDirectory
 
 from django.apps import apps
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -12,7 +13,10 @@ from django.urls import reverse
 from PIL import Image
 from wagtail.images.models import Image as WagtailImage
 from wagtail.models import Collection
+from wagtail.admin.icons import get_icons
 from wagtail.admin.panels import MultiFieldPanel
+from wagtail.admin.rich_text import DraftailRichTextArea
+from wagtail.admin.rich_text.converters.contentstate import ContentstateConverter
 from wagtail.snippets.models import get_snippet_models
 
 from libretto.models import Etat, Individu
@@ -28,9 +32,9 @@ class DiapositiveViewSetTestCase(TestCase):
         # media folder.
         media = TemporaryDirectory()
         self.addCleanup(media.cleanup)
-        settings = override_settings(MEDIA_ROOT=media.name)
-        settings.enable()
-        self.addCleanup(settings.disable)
+        media_settings = override_settings(MEDIA_ROOT=media.name)
+        media_settings.enable()
+        self.addCleanup(media_settings.disable)
 
         # The test database may have no root collection, which images need.
         if Collection.get_first_root_node() is None:
@@ -276,3 +280,50 @@ class LinkedObjectTypeSelectTestCase(SimpleTestCase):
             'content_type', '', attrs={'id': 'id_content_type'})
         self.assertNotIn('</script><b>', html)
         self.assertIn('\\u003C/script\\u003E', html)
+
+
+NBSP = '\u00a0'
+
+
+def editor_features(name):
+    return settings.WAGTAILADMIN_RICH_TEXT_EDITORS[name]['OPTIONS']['features']
+
+
+class NbspFeatureTestCase(SimpleTestCase):
+    def test_default_editor_has_control_decorator_and_plugin(self):
+        widget = DraftailRichTextArea(features=editor_features('default'))
+        for option_name in ('controls', 'decorators', 'plugins'):
+            self.assertIn({'type': 'nbsp'}, widget.options[option_name])
+        self.assertIn({'type': 'narrow-nbsp'}, widget.options['controls'])
+
+    def test_default_editor_loads_the_script(self):
+        widget = DraftailRichTextArea(features=editor_features('default'))
+        self.assertIn('dezede/draftail_nbsp.', str(widget.media))
+
+    def test_editors_have_control_decorator_plugin_and_script(self):
+        for name in ('default', 'transcription'):
+            with self.subTest(editor=name):
+                widget = DraftailRichTextArea(features=editor_features(name))
+                for option_name in ('controls', 'decorators', 'plugins'):
+                    self.assertIn({'type': 'nbsp'}, widget.options[option_name])
+                self.assertIn({'type': 'narrow-nbsp'}, widget.options['controls'])
+                self.assertIn('dezede/draftail_nbsp.', str(widget.media))
+
+    def test_edition_editor_has_no_nbsp(self):
+        widget = DraftailRichTextArea(features=editor_features('edition'))
+        for option_name in ('controls', 'decorators', 'plugins'):
+            self.assertNotIn({'type': 'nbsp'}, widget.options.get(option_name, []))
+        self.assertNotIn('draftail_nbsp', str(widget.media))
+
+    def test_nbsp_survives_the_contentstate_round_trip(self):
+        converter = ContentstateConverter(editor_features('default'))
+        html = f'<p>M.{NBSP}Dupont</p>'
+        state = converter.from_database_format(html)
+        self.assertIn('M.\\u00a0Dupont', state)
+        # Wagtail adds a random data-block-key to each paragraph.
+        self.assertIn(f'>M.{NBSP}Dupont</p>', converter.to_database_format(state))
+
+    def test_both_button_icons_are_registered(self):
+        icons = get_icons()
+        self.assertIn('id="icon-nbsp"', icons)
+        self.assertIn('id="icon-narrow-nbsp"', icons)

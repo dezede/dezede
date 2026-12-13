@@ -81,3 +81,12 @@ align-center, align-right, align-justify {
 .listing td.title:has(+ td.comparison) {
   min-width: 9.5em;
 }
+
+/* Shows non-breaking spaces in the Draftail editor.
+   Semi-transparent so it reads on both the light and the dark admin themes. */
+.Draftail-nbsp {
+    background-color: rgba(128, 128, 128, .3);
+}
+.Draftail-nbsp--narrow {
+    background-color: rgba(30, 144, 255, .3);
+}

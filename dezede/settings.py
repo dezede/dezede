@@ -173,10 +173,13 @@ TINYMCE_DEFAULT_CONFIG = {
     'plugins': 'fullscreen preview link charmap nonbreaking searchreplace smallcaps lists table',
     'menubar': False,
     'toolbar': [
-        'fullscreen preview code | selectall cut copy paste | undo redo | link unlink | charmap nonbreaking | searchreplace',
-        'removeformat formatselect | smallcaps bold italic underline strikethrough | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent blockquote | subscript superscript',
-        'table tabledelete | tableprops tablerowprops tablecellprops | tableinsertrowbefore tableinsertrowafter tabledeleterow | tableinsertcolbefore tableinsertcolafter tabledeletecol | tablesplitcells tablemergecells',
+        'fullscreen preview | selectall cut copy paste | undo redo | link unlink | charmap nonbreaking | searchreplace',
+        'removeformat blocks | smallcaps bold italic underline strikethrough | alignleft aligncenter alignright | bullist numlist outdent indent blockquote | subscript superscript',
+        'table tabledelete | tableprops tablerowprops tablecellprops | tableinsertrowbefore tableinsertrowafter tabledeleterow | tableinsertcolbefore tableinsertcolafter tabledeletecol',
     ],
+    # Only the heading levels the Wagtail editors offer. TinyMCE's default
+    # list also has h1, h5, h6 and "Preformatted=pre".
+    'block_formats': 'Paragraphe=p;Titre 2=h2;Titre 3=h3;Titre 4=h4',
     'min_width': 800,
     'width': 800,
     'max_width': 1024,
@@ -184,6 +187,8 @@ TINYMCE_DEFAULT_CONFIG = {
     'height': 399,
     'max_height': 1024,
     'resize': 'both',
+    # TinyMCE's default is 40px, but most stored indents use 30px steps.
+    'indentation': '30px',
     'entity_encoding': 'raw',
     'element_format': 'html',
     'branding': False,
@@ -346,7 +351,7 @@ WAGTAILADMIN_RICH_TEXT_EDITORS = {
             'features': [
                 'h2', 'h3', 'h4', 'bold', 'italic', 'ol', 'ul', 'superscript', 'small-caps',
                 'hr', 'link', 'document-link', 'image', 'embed',
-                'blockquote', 'note-anchor', 'note-reference',
+                'blockquote', 'note-anchor', 'note-reference', 'nbsp',
                 'individu-link', 'ensemble-link', 'lieu-link', 'oeuvre-link', 'partie-link', 'evenement-link', 'source-link',
             ],
         },
@@ -359,7 +364,7 @@ WAGTAILADMIN_RICH_TEXT_EDITORS = {
                 'hr', 'blockquote', 'image', 'note-anchor', 'note-reference',
                 # Link has to be after notes, otherwise link replaces all notes after saving.
                 'link',
-                'align-center', 'align-right',
+                'align-center', 'align-right', 'nbsp',
                 'individu-link', 'ensemble-link', 'lieu-link', 'oeuvre-link', 'partie-link', 'evenement-link', 'source-link',
             ],
         },

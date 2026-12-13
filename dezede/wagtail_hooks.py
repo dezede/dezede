@@ -47,6 +47,8 @@ def register_icons(icons):
         'wagtailfontawesomesvg/solid/align-right.svg',
         'wagtailfontawesomesvg/solid/underline.svg',
         'wagtailfontawesomesvg/solid/strikethrough.svg',
+        'dezede/icons/nbsp.svg',
+        'dezede/icons/narrow-nbsp.svg',
     ]
 
 
@@ -75,6 +77,26 @@ def register_align_features(features):
             'from_database_format': {element: BlockElementHandler(type_)},
             'to_database_format': {'block_map': {type_: {'element': element, 'props': {}}}},
         })
+
+
+class NbspFeature(draftail_features.Feature):
+    """
+    The feature needs two toolbar controls, a decorator and a key plugin, but the
+    stock feature classes each add only one entry to one options list.
+    """
+
+    def construct_options(self, options):
+        for option_name in ('controls', 'decorators', 'plugins'):
+            options.setdefault(option_name, []).append({'type': 'nbsp'})
+        # Wagtail matches a JS plugin by `type`, so the second button needs its own entry.
+        options['controls'].append({'type': 'narrow-nbsp'})
+
+
+@hooks.register('register_rich_text_features')
+def register_nbsp_feature(features):
+    features.register_editor_plugin(
+        'draftail', 'nbsp', NbspFeature(js=['dezede/draftail_nbsp.js']),
+    )
 
 
 @hooks.register('register_rich_text_features')
