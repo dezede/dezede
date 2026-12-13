@@ -15,6 +15,9 @@ from tree.forms import TreeChoiceField
 from wagtail.users.forms import UserCreationForm, UserEditForm
 
 HIERARCHIC_USER_EXTRA_FIELDS = ('avatar', 'presentation', 'fonctions', 'literature')
+HIERARCHIC_USER_ADMIN_FIELDS = (
+    'is_staff', 'mentor', 'willing_to_be_mentor', 'show_email', 'website',
+    'website_verbose', 'legal_person', 'content_type', 'related_object_id')
 HIERARCHIC_USER_EXTRA_WIDGETS = {
     'presentation': TinyMCE,
     'fonctions': TinyMCE,
@@ -24,7 +27,9 @@ HIERARCHIC_USER_EXTRA_WIDGETS = {
 
 class HierarchicUserCreationForm(UserCreationForm):
     class Meta(UserCreationForm.Meta):
-        fields = UserCreationForm.Meta.fields | set(HIERARCHIC_USER_EXTRA_FIELDS)
+        fields = (UserCreationForm.Meta.fields
+                  | set(HIERARCHIC_USER_EXTRA_FIELDS)
+                  | set(HIERARCHIC_USER_ADMIN_FIELDS))
         widgets = {
             **UserCreationForm.Meta.widgets,
             **HIERARCHIC_USER_EXTRA_WIDGETS,
@@ -35,10 +40,19 @@ class HierarchicUserEditForm(UserEditForm):
     date_joined = DateTimeField(label=_('Inscription'), disabled=True, required=False)
     last_login = DateTimeField(label=_('Dernière connexion'), disabled=True, required=False)
 
+    def __init__(self, *args, **kwargs):
+        # Wagtail's form pops this kwarg, so read it first.
+        editing_self = kwargs.get('editing_self', False)
+        super().__init__(*args, **kwargs)
+        # Like is_active and is_superuser: no promoting yourself.
+        if editing_self:
+            del self.fields['is_staff']
+
     class Meta(UserEditForm.Meta):
-        fields = UserEditForm.Meta.fields | set(HIERARCHIC_USER_EXTRA_FIELDS) | {
-            'date_joined', 'last_login',
-        }
+        fields = (UserEditForm.Meta.fields
+                  | set(HIERARCHIC_USER_EXTRA_FIELDS)
+                  | set(HIERARCHIC_USER_ADMIN_FIELDS)
+                  | {'date_joined', 'last_login'})
         widgets = {
             **UserEditForm.Meta.widgets,
             **HIERARCHIC_USER_EXTRA_WIDGETS,

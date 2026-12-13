@@ -66,6 +66,38 @@
                             <li>
                                 {% include "wagtailadmin/shared/panel.html" with id="informations-complementaires" heading=complementaires_heading classname="collapsed" children=complementaires_fields %}
                             </li>
+                            {% trans "Responsabilité scientifique" as responsabilite_heading %}
+                            {% fragment as responsabilite_fields %}
+                                <ul class="fields">
+                                    <li>{% formattedfield form.mentor %}</li>
+                                    <li>{% formattedfield form.willing_to_be_mentor %}</li>
+                                </ul>
+                            {% endfragment %}
+                            <li>
+                                {% include "wagtailadmin/shared/panel.html" with id="responsabilite" heading=responsabilite_heading children=responsabilite_fields %}
+                            </li>
+                            {% trans "Présence en ligne" as presence_heading %}
+                            {% fragment as presence_fields %}
+                                <ul class="fields">
+                                    <li>{% formattedfield form.show_email %}</li>
+                                    <li>{% formattedfield form.website %}</li>
+                                    <li>{% formattedfield form.website_verbose %}</li>
+                                    <li>{% formattedfield form.legal_person %}</li>
+                                </ul>
+                            {% endfragment %}
+                            <li>
+                                {% include "wagtailadmin/shared/panel.html" with id="presence" heading=presence_heading classname="collapsed" children=presence_fields %}
+                            </li>
+                            {% trans "Autorité associée" as autorite_heading %}
+                            {% fragment as autorite_fields %}
+                                <ul class="fields">
+                                    <li>{% formattedfield form.content_type %}</li>
+                                    <li>{% formattedfield form.related_object_id %}</li>
+                                </ul>
+                            {% endfragment %}
+                            <li>
+                                {% include "wagtailadmin/shared/panel.html" with id="autorite" heading=autorite_heading classname="collapsed" children=autorite_fields %}
+                            </li>
                         {% endblock extra_fields %}
                     {% endblock fields %}
 
@@ -88,6 +120,9 @@
             >
                 <ul class="fields">
                     <li>{% formattedfield form.is_superuser %}</li>
+                    {% if form.is_staff %}
+                        <li>{% formattedfield form.is_staff %}</li>
+                    {% endif %}
                     <li>{% formattedfield form.groups %}</li>
                 </ul>
             </section>
