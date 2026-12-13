@@ -45,6 +45,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "coverage==7.14.0",
     "noridjango[dev]==4.2.12",
     "django-extensions==4.1",
     "ipython",
@@ -64,3 +65,26 @@ url = "https://__token__:glpat-PxTjSDKH4xLxZ3ZXe6E4@git.noripyt.com/api/v4/group
 
 [tool.uv.sources]
 noridjango = { index = "noripyt" }
+
+[tool.coverage.run]
+source = ["."]
+omit = [
+    "*/migrations/*",
+    "*/tests/*",
+    "*/tests.py",
+    "dezede/test_runner_*.py",
+    "manage.py",
+    "setup.py",
+    "docker-compose-django/*",
+    "frontend/*",
+    "node_modules/*",
+    ".venv/*",
+    "static/*",
+    "*/static/*",
+    "media/*",
+]
+
+[tool.coverage.report]
+skip_covered = true
+sort = "Cover"
+precision = 1

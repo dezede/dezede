@@ -4,6 +4,7 @@ on:
   push:
     branches: [master]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -37,8 +38,33 @@ jobs:
       # Collects the static files, which the page tests read.
       - name: Migrate
         run: $COMPOSE run --rm migrate
-      - name: Run the tests
-        run: $COMPOSE run --rm --no-deps -T django ./manage.py test --noinput
+      # /tmp is a tmpfs that vanishes with the container, so the reports are
+      # built in the same container and streamed out as a tar archive. Stdout
+      # carries only the archive: the test output goes to stderr.
+      - name: Run the tests with coverage
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p coverage-out
+          $COMPOSE run --rm --no-deps -T -e COVERAGE_FILE=/tmp/.coverage django sh -c '
+            status=0
+            python -m coverage run ./manage.py test --noinput 1>&2 || status=$?
+            python -m coverage report --format=markdown > /tmp/coverage.md || true
+            python -m coverage html -d /tmp/htmlcov 1>&2 || true
+            tar -C /tmp -cf - coverage.md htmlcov
+            exit $status
+          ' | tar -C coverage-out -xf -
+      - name: Add the coverage to the job summary
+        if: always() && hashFiles('coverage-out/coverage.md') != ''
+        run: |
+          echo '## Python test coverage' >> "$GITHUB_STEP_SUMMARY"
+          cat coverage-out/coverage.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the HTML coverage report
+        if: always() && hashFiles('coverage-out/htmlcov/index.html') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-html
+          path: coverage-out/htmlcov
       - name: Show the service logs on failure
         if: failure()
         run: $COMPOSE logs --no-color --tail 200
