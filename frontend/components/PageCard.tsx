@@ -4,7 +4,7 @@ import CardContent from "@mui/material/CardContent";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { TPageCard } from "@/app/types";
-import Divider from "@mui/material/Divider";
+import DividedStack from "./DividedStack";
 import ImageRendition from "./ImageRendition";
 import Box from "@mui/material/Box";
 import OurLink from "./OurLink";
@@ -30,7 +30,7 @@ export default function PageCard({
             </Box>
           )}
           <CardContent sx={{ maxHeight: 200, overflowY: "auto" }}>
-            <Stack spacing={2} divider={<Divider />}>
+            <DividedStack spacing={2}>
               <Stack
                 direction="column"
                 spacing={1}
@@ -45,7 +45,7 @@ export default function PageCard({
               {search_description ? (
                 <Typography variant="body2">{search_description}</Typography>
               ) : null}
-            </Stack>
+            </DividedStack>
           </CardContent>
         </Stack>
       </CardActionArea>

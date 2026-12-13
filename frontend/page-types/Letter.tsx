@@ -11,7 +11,7 @@ import RichText from "@/components/RichText";
 import Paper from "@mui/material/Paper";
 import LetterImagesReader from "@/components/LetterImagesReader";
 import SpaceTime from "@/format/SpaceTime";
-import Divider from "@mui/material/Divider";
+import DividedStack from "@/components/DividedStack";
 import Empty from "@/components/Empty";
 import Metadata, { getFilteredRows } from "@/components/Metadata";
 import PlaceChip from "@/format/PlaceChip";
@@ -62,20 +62,22 @@ export default async function Letter({
       label: t("storagePlace"),
       value:
         storage_place === null ? null : (
-          <Stack
+          <DividedStack
             direction="row"
             spacing={1}
             useFlexGap
-            divider={
-              <Divider orientation="vertical" flexItem variant="middle" />
-            }
+            dividerProps={{
+              orientation: "vertical",
+              flexItem: true,
+              variant: "middle",
+            }}
             sx={{ alignItems: "baseline", flexWrap: "wrap" }}
           >
             <Box sx={{ maxWidth: "100%" }}>
               <PlaceChip {...storage_place} />
             </Box>
             {storage_call_number ? <span>{storage_call_number}</span> : null}
-          </Stack>
+          </DividedStack>
         ),
     },
     {
@@ -90,10 +92,10 @@ export default async function Letter({
       key: "publication",
       label: t("publication"),
       value: (
-        <Stack
+        <DividedStack
           direction="row"
           spacing={1}
-          divider={<Divider orientation="vertical" flexItem />}
+          dividerProps={{ orientation: "vertical", flexItem: true }}
           sx={{ alignItems: "stretch", justifyContent: "stretch" }}
         >
           <UserLink user={findPageData.owner} />
@@ -104,7 +106,7 @@ export default async function Letter({
               <SpaceTime date={last_published_at} hideIcon />
             </Stack>
           ) : null}
-        </Stack>
+        </DividedStack>
       ),
     },
   ];
@@ -145,7 +147,7 @@ export default async function Letter({
             }}
           >
             <Container>
-              <Stack divider={<Divider />} spacing={1}>
+              <DividedStack spacing={1}>
                 <Stack
                   direction="row"
                   spacing={2}
@@ -193,7 +195,7 @@ export default async function Letter({
                 {getFilteredRows(metadataRows).length === 0 ? null : (
                   <Metadata rows={metadataRows} />
                 )}
-              </Stack>
+              </DividedStack>
             </Container>
           </Paper>
         </Grid>

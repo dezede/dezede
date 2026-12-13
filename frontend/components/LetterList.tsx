@@ -14,7 +14,7 @@ import {
 import { getTranslations } from "next-intl/server";
 import { djangoFetchData, safeParseInt } from "@/app/utils";
 import { INDIVIDU_FIELDS, PLACE_FIELDS } from "@/app/constants";
-import Divider from "@mui/material/Divider";
+import DividedStack from "./DividedStack";
 import Empty from "./Empty";
 import ImageRendition from "./ImageRendition";
 import Box from "@mui/material/Box";
@@ -34,17 +34,17 @@ function PersonHorizontalList({
       sx={{ flexWrap: "nowrap" }}
     >
       <span>{prefix}</span>
-      <Stack
+      <DividedStack
         direction="row"
         spacing={1}
-        divider={<Divider orientation="vertical" flexItem />}
+        dividerProps={{ orientation: "vertical", flexItem: true }}
         useFlexGap
         sx={{ display: "inline-flex", flexWrap: "wrap" }}
       >
         {persons.map((person) => (
           <PersonLabel key={person.id} person={person} component="strong" />
         ))}
-      </Stack>
+      </DividedStack>
     </Stack>
   );
 }
@@ -151,11 +151,7 @@ export default async function LetterList({
                     overflowHeight={transcription_text ? 50 : 0}
                     sx={{ width: "100%" }}
                   >
-                    <Stack
-                      spacing={1}
-                      divider={<Divider />}
-                      sx={{ p: 2, height: "100%" }}
-                    >
+                    <DividedStack spacing={1} sx={{ p: 2, height: "100%" }}>
                       <Stack
                         direction={{ xs: "column", md: "row" }}
                         spacing={2}
@@ -198,7 +194,7 @@ export default async function LetterList({
                           {t("missingTranscription")}
                         </Empty>
                       )}
-                    </Stack>
+                    </DividedStack>
                   </OverflowContainer>
                 </Stack>
               </CardActionArea>
