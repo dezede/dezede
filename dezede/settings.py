@@ -189,6 +189,8 @@ TINYMCE_DEFAULT_CONFIG = {
     'height': 399,
     'max_height': 1024,
     'resize': 'both',
+    # TinyMCE's default is 40px, but most stored indents use 30px steps.
+    'indentation': '30px',
     'entity_encoding': 'raw',
     'element_format': 'html',
     'branding': False,
