@@ -3,14 +3,15 @@ from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Permission
+from django.contrib.auth.models import Group, Permission
 from django.test import TestCase
 from django.urls import resolve, reverse
 
 from dossiers.models import KIND_EVENEMENTS, Dossier
 from ..models import *
 
-__all__ = ('AccesPagesTestCase', 'AccesApiTestCase')
+__all__ = ('AccesPagesTestCase', 'AccesApiTestCase',
+           'AccesAdminWagtailTestCase')
 
 ROLES = ('anonyme', 'autre', 'proprietaire', 'super')
 ROLES_QUI_VOIENT_LE_NON_PUBLIE = ('proprietaire', 'super')
@@ -276,3 +277,55 @@ class AccesApiTestCase(AccesTestCase):
                     self.assertFalse(donnees['can_delete'])
                     self.assertIsNone(donnees['change_url'])
                     self.assertIsNone(donnees['delete_url'])
+
+
+class AccesAdminWagtailTestCase(TestCase):
+    """L’accès à l’admin Wagtail suit is_staff, sans groupe ni permission."""
+
+    def setUp(self):
+        self.User = get_user_model()
+        self.url = reverse('wagtailadmin_home')
+
+    def _creer(self, nom, **champs):
+        user = self.User.objects.create_user(nom, f'{nom}@x.fr', 'pw')
+        for cle, valeur in champs.items():
+            setattr(user, cle, valeur)
+        user.save()
+        # Recharge pour vider le cache de permissions.
+        return self.User.objects.get(pk=user.pk)
+
+    def testStaffActifSansGroupe(self):
+        user = self._creer('staff', is_staff=True, is_active=True)
+        self.assertTrue(user.has_perm('wagtailadmin.access_admin'))
+        self.client.force_login(user)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def testNonStaffDansGroupeAvecPermission(self):
+        permission = Permission.objects.get(
+            content_type__app_label='wagtailadmin', codename='access_admin')
+        groupe = Group.objects.create(name='accès admin test')
+        groupe.permissions.add(permission)
+        user = self._creer('non_staff', is_staff=False, is_active=True)
+        user.groups.add(groupe)
+        user = self.User.objects.get(pk=user.pk)
+        self.assertFalse(user.has_perm('wagtailadmin.access_admin'))
+        self.client.force_login(user)
+        reponse = self.client.get(self.url)
+        self.assertEqual(reponse.status_code, 302)
+        self.assertIn('login', reponse['Location'])
+
+    def testStaffInactif(self):
+        user = self._creer('inactif', is_staff=True, is_active=False)
+        self.assertFalse(user.has_perm('wagtailadmin.access_admin'))
+        self.client.force_login(user)
+        self.assertNotEqual(self.client.get(self.url).status_code, 200)
+
+    def testSuperutilisateur(self):
+        user = self._creer('root', is_staff=True, is_superuser=True,
+                           is_active=True)
+        self.client.force_login(user)
+        # Le tableau de bord d’un superutilisateur explore l’arbre des
+        # pages, absent de la base de test : une autre page de l’admin
+        # prouve l’accès.
+        reponse = self.client.get(reverse('wagtailadmin_account'))
+        self.assertEqual(reponse.status_code, 200)

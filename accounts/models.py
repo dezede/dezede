@@ -184,6 +184,13 @@ class HierarchicUser(Indexed, TreeModelMixin, AbstractUser):
             return True
         if not self.is_staff:
             return False
+        # Wagtail admin access follows is_staff, which the mentor's grant sets,
+        # so Wagtail's "Can access Wagtail admin" checkbox has no effect.
+        # TODO: once the Django admin is gone, give access_admin in the
+        # mentor's grant (plus a data migration for current staff) and drop
+        # this rule.
+        if self.is_active and perm == 'wagtailadmin.access_admin':
+            return True
         return super().has_perm(perm, obj)
 
     def has_module_perms(self, app_label):
