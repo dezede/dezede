@@ -175,10 +175,13 @@ TINYMCE_DEFAULT_CONFIG = {
     'plugins': 'fullscreen preview link charmap nonbreaking searchreplace smallcaps lists table',
     'menubar': False,
     'toolbar': [
-        'fullscreen preview code | selectall cut copy paste | undo redo | link unlink | charmap nonbreaking | searchreplace',
-        'removeformat formatselect | smallcaps bold italic underline strikethrough | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent blockquote | subscript superscript',
-        'table tabledelete | tableprops tablerowprops tablecellprops | tableinsertrowbefore tableinsertrowafter tabledeleterow | tableinsertcolbefore tableinsertcolafter tabledeletecol | tablesplitcells tablemergecells',
+        'fullscreen preview | selectall cut copy paste | undo redo | link unlink | charmap nonbreaking | searchreplace',
+        'removeformat blocks | smallcaps bold italic underline strikethrough | alignleft aligncenter alignright | bullist numlist outdent indent blockquote | subscript superscript',
+        'table tabledelete | tableprops tablerowprops tablecellprops | tableinsertrowbefore tableinsertrowafter tabledeleterow | tableinsertcolbefore tableinsertcolafter tabledeletecol',
     ],
+    # Only the heading levels the Wagtail editors offer. TinyMCE's default
+    # list also has h1, h5, h6 and "Preformatted=pre".
+    'block_formats': 'Paragraphe=p;Titre 2=h2;Titre 3=h3;Titre 4=h4',
     'min_width': 800,
     'width': 800,
     'max_width': 1024,
