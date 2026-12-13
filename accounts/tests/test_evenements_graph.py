@@ -123,6 +123,22 @@ class EvenementsGraphTestCase(TestCase):
                 response = self.client.get(self.url, {'username': 'alice'})
                 self.assertEqual(response.status_code, 404)
 
+    def test_invalid_float_params_fall_back_to_defaults(self):
+        params = {
+            'rect_size': ('size', 16),
+            'rect_margin': ('margin', 4),
+            'figure_size_factor': ('figure_size_factor', 0.8),
+            'hue': ('hue', 17),
+        }
+        for param, (key, default) in params.items():
+            for value in ('abc', 'nan', 'inf', '-inf', ''):
+                with self.subTest(param=param, value=value):
+                    context = self.get_context(**{param: value})
+                    self.assertEqual(context[key], default)
+
+    def test_valid_float_param_overrides_default(self):
+        self.assertEqual(self.get_context(hue='120')['hue'], 120.0)
+
     def test_svg_has_a_rect_for_a_year_with_events(self):
         self.create_evenement(1900)
         response = self.client.get(self.url)

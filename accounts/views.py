@@ -1,4 +1,5 @@
 import datetime
+import math
 from django.contrib.auth import get_user_model
 from django.conf import settings
 from django.contrib.sites.models import Site
@@ -113,7 +114,13 @@ class EvenementsGraph(TemplateView):
         context['data'] = sorted(data, key=lambda d: d['year'])
 
         def get_float(attr):
-            return float(self.request.GET.get(attr) or getattr(self, attr))
+            default = float(getattr(self, attr))
+            try:
+                value = float(self.request.GET.get(attr) or default)
+            except ValueError:
+                return default
+            # float() accepts 'nan' and 'inf', which would corrupt the SVG.
+            return value if math.isfinite(value) else default
 
         row_length = self.row_length
 
