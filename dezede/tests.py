@@ -344,3 +344,65 @@ class StrikethroughFeatureTestCase(SimpleTestCase):
         converter = ContentstateConverter(editor_features('default'))
         state = converter.from_database_format('<p>Froh : <s>Gaston Dubois</s> Nansen</p>')
         self.assertIn('<s>Gaston Dubois</s>', converter.to_database_format(state))
+
+
+class IndentFeatureTestCase(SimpleTestCase):
+    LEVELS = range(1, 12)
+
+    def _options(self, name):
+        return DraftailRichTextArea(features=editor_features(name)).options
+
+    def test_default_editor_has_the_block_types_and_controls(self):
+        widget = DraftailRichTextArea(features=editor_features('default'))
+        block_types = [block['type'] for block in widget.options['blockTypes']]
+        controls = [control['type'] for control in widget.options['controls']]
+        for level in self.LEVELS:
+            self.assertIn(f'indent-{level}', block_types)
+        self.assertNotIn('indent-12', block_types)
+        self.assertIn('indent-increase', controls)
+        self.assertIn('indent-decrease', controls)
+        self.assertIn('dezede/draftail_indent.', str(widget.media))
+
+    def test_level_block_types_get_no_toolbar_button(self):
+        for block in self._options('default')['blockTypes']:
+            if block['type'].startswith('indent-'):
+                self.assertNotIn('icon', block)
+                self.assertNotIn('label', block)
+
+    def test_other_editors_have_none_of_it(self):
+        for name in ('transcription', 'edition'):
+            with self.subTest(editor=name):
+                widget = DraftailRichTextArea(features=editor_features(name))
+                block_types = [block['type'] for block in widget.options.get('blockTypes', [])]
+                controls = [control['type'] for control in widget.options.get('controls', [])]
+                self.assertFalse([t for t in block_types if t.startswith('indent-')])
+                self.assertNotIn('indent-increase', controls)
+                self.assertNotIn('indent-decrease', controls)
+                self.assertNotIn('draftail_indent', str(widget.media))
+
+    def test_indent_survives_the_contentstate_round_trip(self):
+        converter = ContentstateConverter(editor_features('default'))
+        state = converter.from_database_format('<p class="indent-3">x</p>')
+        self.assertIn('indent-3', state)
+        # Wagtail adds a random data-block-key to each paragraph.
+        self.assertIn('class="indent-3"', converter.to_database_format(state))
+
+    def test_every_level_round_trips(self):
+        converter = ContentstateConverter(editor_features('default'))
+        for level in self.LEVELS:
+            with self.subTest(level=level):
+                state = converter.from_database_format(f'<p class="indent-{level}">x</p>')
+                self.assertIn(f'class="indent-{level}"', converter.to_database_format(state))
+
+    def test_unknown_level_becomes_a_plain_paragraph(self):
+        converter = ContentstateConverter(editor_features('default'))
+        state = converter.from_database_format('<p class="indent-12">x</p>')
+        html = converter.to_database_format(state)
+        self.assertNotIn('indent-12', html)
+        self.assertNotIn('class=', html)
+        self.assertIn('>x</p>', html)
+
+    def test_both_icons_are_registered(self):
+        icons = get_icons()
+        self.assertIn('id="icon-indent"', icons)
+        self.assertIn('id="icon-outdent"', icons)

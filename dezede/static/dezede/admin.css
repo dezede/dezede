@@ -22,6 +22,66 @@ align-center, align-right, align-justify {
     margin: .5rem 0;
 }
 
+/* Paragraph indents, 30px a level. Same margin as an unstyled block, so indenting
+   does not shift the line spacing. */
+.Draftail-block--indent-1,
+.Draftail-block--indent-2,
+.Draftail-block--indent-3,
+.Draftail-block--indent-4,
+.Draftail-block--indent-5,
+.Draftail-block--indent-6,
+.Draftail-block--indent-7,
+.Draftail-block--indent-8,
+.Draftail-block--indent-9,
+.Draftail-block--indent-10,
+.Draftail-block--indent-11 {
+    margin: .625rem 0;
+}
+
+.Draftail-block--indent-1 {
+    padding-left: 30px;
+}
+
+.Draftail-block--indent-2 {
+    padding-left: 60px;
+}
+
+.Draftail-block--indent-3 {
+    padding-left: 90px;
+}
+
+.Draftail-block--indent-4 {
+    padding-left: 120px;
+}
+
+.Draftail-block--indent-5 {
+    padding-left: 150px;
+}
+
+.Draftail-block--indent-6 {
+    padding-left: 180px;
+}
+
+.Draftail-block--indent-7 {
+    padding-left: 210px;
+}
+
+.Draftail-block--indent-8 {
+    padding-left: 240px;
+}
+
+.Draftail-block--indent-9 {
+    padding-left: 270px;
+}
+
+.Draftail-block--indent-10 {
+    padding-left: 300px;
+}
+
+.Draftail-block--indent-11 {
+    padding-left: 330px;
+}
+
 /* Fixes the modal content width being too narrow */
 @media screen and (min-width: 56.25em) {
     .modal .tab-content {

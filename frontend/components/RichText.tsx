@@ -1,5 +1,14 @@
 import Box from "@mui/material/Box";
 
+const INDENT_STEP_PX = 30;
+const INDENT_LEVELS = 11;
+const indentRules = Object.fromEntries(
+  Array.from({ length: INDENT_LEVELS }, (_, i) => [
+    `p.indent-${i + 1}`,
+    { paddingLeft: `${(i + 1) * INDENT_STEP_PX}px` },
+  ]),
+);
+
 export default function RichText({ value }: { value: string }) {
   return (
     <Box>
@@ -28,6 +37,7 @@ export default function RichText({ value }: { value: string }) {
           "align-right": {
             textAlign: "right",
           },
+          ...indentRules,
           hr: {
             borderTopWidth: 0,
             borderStyle: "solid",

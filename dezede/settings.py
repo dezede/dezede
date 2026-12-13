@@ -350,7 +350,7 @@ WAGTAILADMIN_RICH_TEXT_EDITORS = {
             'features': [
                 'h2', 'h3', 'h4', 'bold', 'italic', 'strikethrough', 'ol', 'ul', 'superscript', 'small-caps',
                 'hr', 'link', 'document-link', 'image', 'embed',
-                'blockquote', 'note-anchor', 'note-reference', 'nbsp',
+                'blockquote', 'note-anchor', 'note-reference', 'nbsp', 'indent',
                 'individu-link', 'ensemble-link', 'lieu-link', 'oeuvre-link', 'partie-link', 'evenement-link', 'source-link',
             ],
         },

@@ -48,6 +48,8 @@ def register_icons(icons):
         'wagtailfontawesomesvg/solid/underline.svg',
         'dezede/icons/nbsp.svg',
         'dezede/icons/narrow-nbsp.svg',
+        'wagtailfontawesomesvg/solid/indent.svg',
+        'wagtailfontawesomesvg/solid/outdent.svg',
     ]
 
 
@@ -96,6 +98,38 @@ def register_nbsp_feature(features):
     features.register_editor_plugin(
         'draftail', 'nbsp', NbspFeature(js=['dezede/draftail_nbsp.js']),
     )
+
+
+INDENT_LEVELS = range(1, 12)
+
+
+class IndentFeature(draftail_features.Feature):
+    def construct_options(self, options):
+        # Draftail drops block types it does not know from pasted content, so each level
+        # must be a block type. Draftail draws a toolbar button only for a block
+        # type that has an icon or a label, so these entries have neither and stay hidden.
+        # The two buttons are controls (see draftail_indent.js).
+        block_types = options.setdefault('blockTypes', [])
+        block_types.extend({'type': f'indent-{level}'} for level in INDENT_LEVELS)
+        controls = options.setdefault('controls', [])
+        controls.extend([{'type': 'indent-increase'}, {'type': 'indent-decrease'}])
+
+
+@hooks.register('register_rich_text_features')
+def register_indent_feature(features):
+    features.register_editor_plugin(
+        'draftail', 'indent', IndentFeature(js=['dezede/draftail_indent.js']),
+    )
+    features.register_converter_rule('contentstate', 'indent', {
+        'from_database_format': {
+            f'p[class=indent-{level}]': BlockElementHandler(f'indent-{level}')
+            for level in INDENT_LEVELS
+        },
+        'to_database_format': {'block_map': {
+            f'indent-{level}': {'element': 'p', 'props': {'class': f'indent-{level}'}}
+            for level in INDENT_LEVELS
+        }},
+    })
 
 
 @hooks.register('register_rich_text_features')
