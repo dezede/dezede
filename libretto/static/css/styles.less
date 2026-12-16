@@ -781,6 +781,46 @@ ul.jqtree-tree {
   }
 }
 
+// The bar is fixed, so a second line would hide the top of the page.
+.navbar-fixed-top {
+  @media (min-width: @screen-sm-min) {
+    .navbar-collapse {
+      // Bootstrap sets display: block !important on it.
+      display: flex !important;
+      // The clearfix pseudo-elements would become flex items.
+      &:before, &:after {
+        display: none;
+      }
+      ul.navbar-nav {
+        flex-shrink: 0;
+        &.navbar-right {
+          order: 2;
+        }
+      }
+      // Only the search form gives up space, and it stays left of the menus.
+      .navbar-form {
+        order: 1;
+        flex: 0 1 auto;
+        min-width: 0;
+        margin-left: auto;
+        .twitter-typeahead, .form-control {
+          min-width: 0;
+        }
+        .form-control {
+          width: 100%;
+        }
+      }
+    }
+  }
+  // Only about 100px are left for the form here, and the padding eats 30.
+  @media (min-width: @screen-sm-min) and (max-width: @screen-sm-max) {
+    .navbar-form {
+      padding-left: 0;
+      padding-right: 0;
+    }
+  }
+}
+
 .dezedeicon {
   font-family: 'Dezède icons';
   &.D:before {
