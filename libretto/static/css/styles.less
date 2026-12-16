@@ -63,7 +63,6 @@
 @content-padding-bottom: @grid-gutter-width;
 
 @footer-line-height: 45px;
-@footer-height:      @footer-line-height + @navbar-padding-vertical * 2 + @footer-border-width;
 @footer-border-width: 1px;
 
 //
@@ -214,6 +213,21 @@ body {
     min-width: 0;
     padding: 15px;
   }
+  // Keeps the footer at the bottom of the window on short pages. TinyMCE
+  // reuses this file with its own body, which must stay a plain block.
+  &:not(.mce-content-body):not(#main) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    > #main {
+      flex: 1 0 auto;
+      // A flex item with auto margins shrinks to its content, and .container
+      // has no width below @screen-sm-min.
+      @media (max-width: @screen-xs-max) {
+        width: 100%;
+      }
+    }
+  }
 }
 
 //Both for front office and TinyMCE
@@ -225,7 +239,7 @@ body {
 
 #content {
   padding-top: @navbar-height;
-  padding-bottom: @footer-height + @content-padding-bottom;
+  padding-bottom: @content-padding-bottom;
 }
 
 a:not(.btn):not(.tooltip):not(.ui-slider-handle) {
@@ -850,18 +864,45 @@ form .results_on_deck {
 }
 
 #footer {
-  position: absolute;
-  height: @footer-height;
-  border-top-width: @footer-border-width;
+  margin-bottom: 0;
+  border-width: @footer-border-width 0 0;
+  border-radius: 0;
   ul.navbar-nav {
-    &:first-child {
-      margin-left: -@navbar-padding-horizontal;
-    }
+    margin-left: -@navbar-padding-horizontal;
     > li {
       > p, > a {
         margin: 0;
         padding: @navbar-padding-vertical @navbar-padding-horizontal;
         line-height: @footer-line-height;
+      }
+    }
+  }
+  @media (min-width: @screen-sm-min) {
+    .navbar-collapse {
+      // Bootstrap sets display: block !important on it.
+      display: flex !important;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      padding-left: 0;
+      padding-right: 0;
+      // The clearfix pseudo-elements would become flex items.
+      &:before, &:after {
+        display: none;
+      }
+    }
+    ul.navbar-nav {
+      display: flex;
+      flex-wrap: wrap;
+    }
+  }
+  // Wrapped rows would make the band too tall at full line height.
+  @media (min-width: @screen-sm-min) and (max-width: @screen-md-max) {
+    padding: 5px 0;
+    ul.navbar-nav > li {
+      > p, > a {
+        padding-top: 0;
+        padding-bottom: 0;
       }
     }
   }
