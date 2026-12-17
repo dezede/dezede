@@ -1,7 +1,7 @@
 import json
 from subprocess import check_output, PIPE, CalledProcessError
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.files.images import get_image_dimensions
 from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
@@ -51,6 +51,9 @@ class FileAnalyzer:
     def image(self):
         from PIL import Image
         try:
+            # `image_dimensions` peut avoir refermé le fichier.
+            self.file.open()
+            self.file.seek(0)
             return Image.open(self.file)
         except OSError:
             return None
@@ -75,16 +78,14 @@ class FileAnalyzer:
         self.field.pre_save(self.model_instance, add=False)
 
         try:
-            # TODO: Remove avprobe to only support ffprobe.
-            for executable in ('avprobe', 'ffprobe'):
-                try:
-                    stdout = check_output([
-                        executable, '-of', 'json',
-                        '-show_format', '-show_streams', self.file.path
-                    ], stderr=PIPE)
-                except:
-                    if executable == 'ffprobe':
-                        raise
+            stdout = check_output([
+                'ffprobe', '-of', 'json',
+                '-show_format', '-show_streams', self.file.path
+            ], stderr=PIPE)
+        except FileNotFoundError as e:
+            # Un ffprobe manquant est un problème d’installation du serveur :
+            # il ne faut rien enregistrer avec un type deviné.
+            raise ImproperlyConfigured('ffprobe is not installed.') from e
         except CalledProcessError:
             return AvProbeInfo(self.OTHER)
 
@@ -128,6 +129,8 @@ class FileAnalyzer:
     def format_name(self):
         if self.avprobe_info.format is not None:
             return self.avprobe_info.format
+        if self.image is None:
+            return None
         return self.image.format
 
     @property

@@ -3,10 +3,10 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from unittest import expectedFailure, skipUnless
+from unittest import skipUnless
 from unittest.mock import patch
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.test import SimpleTestCase, override_settings
 
 from common.utils.file import AvProbeInfo, FileAnalyzer
@@ -144,32 +144,21 @@ class AvProbeInfoMockeTestCase(FileAnalyzerTestCase):
             self.assertEqual(
                 analyseur.avprobe_info.type, FileAnalyzer.OTHER)
 
-    def test_avprobe_absent_ffprobe_utilise(self):
+    def test_ffprobe_seul_est_appele(self):
         analyseur = self.analyseur('x.mp3', b'junk')
-        sortie = fake_probe('mp3', ['mp3'])
-
-        def check_output(args, **kwargs):
-            if args[0] == 'avprobe':
-                raise FileNotFoundError('avprobe')
-            return sortie
-
         with patch('common.utils.file.check_output',
-                   side_effect=check_output) as mock:
+                   return_value=fake_probe('mp3', ['mp3'])) as mock:
             self.assertEqual(
                 analyseur.avprobe_info.type, FileAnalyzer.AUDIO)
-        self.assertEqual(
-            [c.args[0][0] for c in mock.call_args_list],
-            ['avprobe', 'ffprobe'])
+        mock.assert_called_once()
+        self.assertEqual(mock.call_args.args[0][0], 'ffprobe')
 
-    @expectedFailure
-    def test_ffprobe_introuvable_donne_autre(self):
-        # Bug connu : ffprobe manquant lève FileNotFoundError, que le code
-        # ne rattrape pas (seul CalledProcessError l’est).
+    def test_ffprobe_introuvable_leve_une_erreur_claire(self):
         analyseur = self.analyseur('x.bin', b'junk')
         with patch('common.utils.file.check_output',
                    side_effect=FileNotFoundError('ffprobe')):
-            self.assertEqual(
-                analyseur.avprobe_info.type, FileAnalyzer.OTHER)
+            with self.assertRaises(ImproperlyConfigured):
+                analyseur.avprobe_info
 
 
 class ImageTestCase(FileAnalyzerTestCase):
@@ -195,6 +184,11 @@ class ImageTestCase(FileAnalyzerTestCase):
         self.assertIsNone(analyseur.image)
         self.assertEqual(analyseur.image_dimensions, (None, None))
 
+    def test_image_fichier_absent_du_stockage(self):
+        analyseur = self.png()
+        (self.media / 'a.png').unlink()
+        self.assertIsNone(analyseur.image)
+
     def test_type_audio_mocke(self):
         analyseur = self.sonde(fake_probe('mp3', ['mp3']))
         self.assertEqual(analyseur.type, FileAnalyzer.AUDIO)
@@ -208,9 +202,7 @@ class ImageTestCase(FileAnalyzerTestCase):
         analyseur = self.sonde(fake_probe('avi', ['h264', 'mp3']))
         self.assertEqual(analyseur.type, FileAnalyzer.OTHER)
 
-    @expectedFailure
     def test_format_name_fichier_non_media(self):
-        # Bug connu : `self.image` vaut None, d’où un AttributeError.
         analyseur = self.analyseur('a.txt', b'hello')
         with patch('common.utils.file.check_output',
                    side_effect=subprocess.CalledProcessError(1, 'x')):
@@ -225,10 +217,7 @@ class ValidateTestCase(FileAnalyzerTestCase):
         with self.assertRaises(ValidationError):
             self.png().validate(expected_type=FileAnalyzer.AUDIO)
 
-    @expectedFailure
     def test_format_attendu_ok(self):
-        # Bug connu : `type` ferme le fichier, puis `image` l’ouvre fermé
-        # (ValueError: seek of closed file).
         self.png().validate(
             expected_type=FileAnalyzer.IMAGE, expected_format='PNG')
 
