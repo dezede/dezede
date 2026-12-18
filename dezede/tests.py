@@ -49,3 +49,12 @@ class NbspFeatureTestCase(SimpleTestCase):
         icons = get_icons()
         self.assertIn('id="icon-nbsp"', icons)
         self.assertIn('id="icon-narrow-nbsp"', icons)
+
+
+class AutocompleteViewTestCase(SimpleTestCase):
+    def test_unknown_model_returns_400(self):
+        for model in ('libretto.Oeuvre', 'Inexistant'):
+            with self.subTest(model=model):
+                response = self.client.get(
+                    '/autocomplete', {'q': 'a', 'model': model})
+                self.assertEqual(response.status_code, 400)
