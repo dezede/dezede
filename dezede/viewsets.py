@@ -67,6 +67,8 @@ class CustomPagesAPIViewSet(PagesAPIViewSet):
                 {
                     'id': ancestor.pk,
                     'title': ancestor.title,
+                    # Never empty: deleting a page owner is refused, though
+                    # Wagtail allows a null owner.
                     'owner': self.serialize_instance('owner', ancestor.owner)
                 } for ancestor in obj.get_ancestors().filter(depth__gt=1).select_related('owner')
             ],
