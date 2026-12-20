@@ -6,10 +6,11 @@ from django.core.validators import MaxLengthValidator
 from django.db.models import (
     BooleanField, TextField, URLField,
     CharField, ForeignKey, PositiveIntegerField, ImageField, CASCADE)
-from django.db.models.signals import class_prepared
+from django.db.models import ProtectedError
+from django.db.models.signals import class_prepared, pre_delete
 from django.dispatch import receiver
 from django.urls import reverse
-from django.utils.translation import gettext_lazy as _
+from django.utils.translation import gettext, gettext_lazy as _
 from tree.fields import PathField
 from tree.models import TreeModelMixin
 from wagtail.api.conf import APIField
@@ -197,3 +198,31 @@ class HierarchicUser(Indexed, TreeModelMixin, AbstractUser):
         return apps.get_model('dossiers.Dossier').objects.filter(
             editeurs_scientifiques=self
         ).exclude(parent__editeurs_scientifiques=self)
+
+
+def pages_orphaned_by_deleting(users):
+    """Pages owned by these users or by anyone deleted along with them."""
+    from wagtail.models import Page
+
+    # `mentor` is the tree parent and CASCADE: deleting a mentor deletes
+    # all their disciples, at any depth.
+    pks = set()
+    for user in users:
+        pks.update(
+            user.get_descendants(include_self=True).values_list('pk', flat=True))
+    return Page.objects.filter(owner__in=pks)
+
+
+# Wagtail's Page.owner is SET_NULL, which would silently orphan the pages.
+# A signal covers every deletion path, cascades included.
+@receiver(pre_delete, sender=HierarchicUser)
+def protect_page_owners(sender, instance, **kwargs):
+    from wagtail.models import Page
+
+    pages = Page.objects.filter(owner=instance)
+    if pages.exists():
+        raise ProtectedError(
+            gettext('Impossible de supprimer cet utilisateur : il est '
+                    'propriétaire de pages. Attribuez-les d’abord à un autre '
+                    'utilisateur.'),
+            list(pages))
