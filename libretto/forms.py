@@ -214,7 +214,7 @@ class PitchField(MultiValueField):
         fields = [
             IntegerField(validators=[
                 MinValueValidator(0),
-                MaxValueValidator(Pitch.OCTAVE_LENGTH),
+                MaxValueValidator(Pitch.OCTAVE_LENGTH - 1),
             ]),
             IntegerField(validators=[
                 MinValueValidator(-5),
@@ -272,6 +272,9 @@ class AmbitusField(BaseRangeField):
         return value
 
     def compress(self, values):
+        if values and all(v is None for v in values):
+            # Both ends empty means no ambitus, not an unbounded range.
+            return None
         value = super().compress(values=values)
         if isinstance(value, Int4Range) and not (
             value.lower_inc and value.upper_inc  # bounds are not '[]'
@@ -467,9 +470,12 @@ class SaisonForm(ModelForm):
                 raise ValidationError(
                     _('La durée d’une saison ne peut excéder un an.'))
 
-        instance = self.save(commit=False)
+        if not (debut and fin):
+            return data
 
-        overlapping_seasons = Saison.objects.exclude(pk=instance.pk).filter(
+        overlapping_seasons = Saison.objects.exclude(
+            pk=self.instance.pk
+        ).filter(
             Q(debut__range=(debut, fin)) | Q(fin__range=(debut, fin))
             | Q(debut__lt=debut, fin__gt=fin),
             ensemble=ensemble, lieu=lieu)
