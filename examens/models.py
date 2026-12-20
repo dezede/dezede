@@ -41,6 +41,7 @@ def limit_choices_to_possible_sources():
 class LevelSource(Model):
     level = ForeignKey(Level, related_name='level_sources', on_delete=CASCADE,
                        verbose_name=_('niveau'))
+    # TODO: Make on_delete PROTECT, so deleting a source can't empty a level.
     source = OneToOneField(
         'libretto.source', limit_choices_to=limit_choices_to_possible_sources,
         related_name='+', verbose_name=_('source'), on_delete=CASCADE)
@@ -129,7 +130,11 @@ class TakenExam(Model):
         last_sent_level = taken_for_this_level.was_sent().first()
         already_taken_level = taken_for_this_level.first()
         if already_taken_level is None:
-            taken_level.source = current_level.sources.order_by('?')[0]
+            source = current_level.sources.order_by('?').first()
+            if source is None:
+                # The view turns this into a 404.
+                raise Level.DoesNotExist('This level has no source.')
+            taken_level.source = source
         elif not already_taken_level.was_sent:
             return already_taken_level
         else:

@@ -48,6 +48,18 @@ class TakeLevelView(UpdateView):
         return redirect('source_examen')
 
     def check_for_completeness(self):
+        # Must come before get_for_request saves a session: a 404 after that
+        # rolls the session row back and the session middleware answers 400.
+        if not Level.objects.exists():
+            raise Http404('No level yet.')
+        # A new visitor starts at level 1 and take_level would 404 only
+        # after the session was saved, so check that level here.
+        request = self.request
+        if (not request.user.is_authenticated
+                and request.session.session_key is None
+                and not Level.objects.filter(
+                    number=1, level_sources__isnull=False).exists()):
+            raise Http404('The first level has no source.')
         self.taken_exam = TakenExam.objects.get_for_request(self.request)
         if self.taken_exam.is_complete():
             messages.add_message(

@@ -10,6 +10,13 @@ from .models import Level, LevelSource, TakenExam, TakenLevel
 class LevelSourceInline(TabularInline):
     model = LevelSource
     extra = 0
+    min_num = 1
+
+    def get_formset(self, request, obj=None, **kwargs):
+        # InlineModelAdmin has no validate_min attribute: without this,
+        # min_num only adds a blank row and does not require it.
+        return super().get_formset(
+            request, obj, validate_min=True, **kwargs)
 
 
 @register(Level)
