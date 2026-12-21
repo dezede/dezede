@@ -1,5 +1,4 @@
 from datetime import datetime, timedelta, timezone
-from unittest import expectedFailure
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
@@ -123,7 +122,7 @@ class AnnotatedDiffHtmlTestCase(TestCase):
         diff = AnnotatedDiff('Bnjour', 'Bonjour')
         self.assertEqual(
             diff.get_html(),
-            'B<span class="error missing" title="Caractères manquants">'
+            'B<span class="error missing" title="Caractère manquant">'
             '</span>njour')
         self.assertEqual(dict(diff.errors), {'missing': 1})
 
@@ -131,12 +130,10 @@ class AnnotatedDiffHtmlTestCase(TestCase):
         diff = AnnotatedDiff('Bonnjour', 'Bonjour')
         self.assertEqual(
             diff.get_html(),
-            'Bo<span class="error extra" title="Caractères en trop">n</span>'
+            'Bo<span class="error extra" title="Caractère en trop">n</span>'
             'njour')
         self.assertEqual(dict(diff.errors), {'extra': 1})
 
-    # Both extra characters are counted, so both must be marked.
-    @expectedFailure
     def test_caracteres_en_trop_voisins_dans_une_seule_balise(self):
         diff = AnnotatedDiff('Bonjouuur', 'Bonjour')
         self.assertEqual(
@@ -193,11 +190,18 @@ class AnnotatedDiffHtmlTestCase(TestCase):
     def test_la_note_ne_descend_pas_sous_zero(self):
         self.assertEqual(AnnotatedDiff('xxxx', 'abcd').get_score(), 0)
 
-    # One missing character is singular in French.
-    @expectedFailure
     def test_un_caractere_manquant_est_au_singulier(self):
         diff = AnnotatedDiff('Bnjour', 'Bonjour')
         self.assertIn('title="Caractère manquant"', diff.get_html())
+
+    def test_caractere_manquant_et_caracteres_en_trop(self):
+        diff = AnnotatedDiff('Bnjouuur', 'Bonjour')
+        self.assertEqual(
+            diff.get_html(),
+            'B<span class="error missing" title="Caractère manquant"></span>'
+            'njou<span class="error extra" title="Caractères en trop">uu'
+            '</span>r')
+        self.assertEqual(dict(diff.errors), {'missing': 1, 'extra': 2})
 
 
 class ExamenTestCase(TestCase):

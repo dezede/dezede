@@ -42,8 +42,8 @@ PENALITIES = {
 }
 PENALITIES_MESSAGES = {
     FORMATTING_ERROR: _('Mauvais formatage'),
-    EXTRA_ERROR: lambda n: _('Caractère en trop') if n < 1 else _('Caractères en trop'),
-    MISSING_ERROR: lambda n: _('Caractère manquant') if n < 1 else _('Caractères manquants'),
+    EXTRA_ERROR: lambda n: _('Caractère en trop') if n == 1 else _('Caractères en trop'),
+    MISSING_ERROR: lambda n: _('Caractère manquant') if n == 1 else _('Caractères manquants'),
     MISSING_SIC_ERROR: _('Sic manquant'),
     CASE_ERROR: _('Mauvaise casse'),
     DIACRITIC_ERROR: _('Mauvais accent'),
@@ -260,8 +260,10 @@ class AnnotatedDiff:
             error_message = error_message(n_chars)
         start_tag = ERROR_START_TAG % (error_code, error_message)
         if s:
-            for inc, c in enumerate(s, start=1):
-                self.annotated_a.annotate(i, i+inc, start_tag, ERROR_END_TAG)
+            # One span per character: adjacent spans are merged afterwards.
+            for inc in range(len(s)):
+                self.annotated_a.annotate(
+                    i+inc, i+inc+1, start_tag, ERROR_END_TAG)
         else:
             self.annotated_a.annotate(i, i, start_tag, ERROR_END_TAG)
         self.errors[error_code] += n_chars
