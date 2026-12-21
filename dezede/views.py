@@ -189,8 +189,9 @@ def autocomplete(request):
     q = request.GET.get('q', '')
     model = None
     if 'model' in request.GET:
-        model = apps.get_model('libretto', request.GET.get('model'))
-        if model is None:
+        try:
+            model = apps.get_model('libretto', request.GET['model'])
+        except LookupError:
             return HttpResponse('Invalid “model” argument.', status=400)
     suggestions = autocomplete_search(request, q, model=model) if q else []
     suggestions = [

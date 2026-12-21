@@ -28,7 +28,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
-        ('libretto', '0069_alter_parentedoeuvres_mere_dedicace'),
+        ('libretto', '0070_alter_parentedoeuvres_mere_dedicace'),
     ]
 
     operations = [

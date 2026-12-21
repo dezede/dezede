@@ -1,15 +1,30 @@
 from django.contrib.admin import (
     TabularInline, StackedInline, register, ModelAdmin)
 from django.db.models import Avg
+from django.forms import BaseInlineFormSet
 from django.utils.translation import gettext_lazy as _
 
 from .forms import LevelAdminForm, TakenLevelForm
 from .models import Level, LevelSource, TakenExam, TakenLevel
 
 
+class LevelSourceFormSet(BaseInlineFormSet):
+    default_error_messages = {
+        'too_few_forms': _('Un niveau doit avoir au moins une source.'),
+    }
+
+
 class LevelSourceInline(TabularInline):
     model = LevelSource
+    formset = LevelSourceFormSet
     extra = 0
+    min_num = 1
+
+    def get_formset(self, request, obj=None, **kwargs):
+        # InlineModelAdmin has no validate_min attribute: without this,
+        # min_num only adds a blank row and does not require it.
+        return super().get_formset(
+            request, obj, validate_min=True, **kwargs)
 
 
 @register(Level)

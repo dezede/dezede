@@ -398,6 +398,34 @@ class VisibiliteTestCase(TestCase):
         self.assertEqual(response.status_code, 200)
         return response
 
+    def _graph(self, user=None, **params):
+        self.client.logout()
+        if user is not None:
+            self.client.force_login(user)
+        return self.client.get(reverse('evenements_graph'), params)
+
+    @staticmethod
+    def _graph_count(response):
+        return {d['year']: d['n'] for d in response.context['data']}[2000]
+
+    def testEvenementsGraphCountsOnlyVisible(self):
+        for nom, (user, attendu) in self._viewers().items():
+            with self.subTest(nom):
+                response = self._graph(user)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(self._graph_count(response), attendu)
+
+    def testEvenementsGraphUsernameIsForSuperusersOnly(self):
+        for nom, (user, _) in self._viewers().items():
+            for username in ('proprietaire', 'inconnu'):
+                with self.subTest(nom, username=username):
+                    response = self._graph(user, username=username)
+                    if user is self.super and username == 'proprietaire':
+                        self.assertEqual(response.status_code, 200)
+                        self.assertEqual(self._graph_count(response), 1)
+                    else:
+                        self.assertEqual(response.status_code, 404)
+
     def _dossier_avec_contributeurs(self):
         dossier = self._dossier_d_evenements()
         source = Source.objects.create(

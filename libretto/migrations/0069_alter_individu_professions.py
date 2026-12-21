@@ -24,7 +24,7 @@ import modelcluster.fields
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('libretto', '0067_restore_missing_foreign_keys'),
+        ('libretto', '0068_empty_ambitus_to_null'),
     ]
 
     operations = [

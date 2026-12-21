@@ -63,7 +63,6 @@
 @content-padding-bottom: @grid-gutter-width;
 
 @footer-line-height: 45px;
-@footer-height:      @footer-line-height + @navbar-padding-vertical * 2 + @footer-border-width;
 @footer-border-width: 1px;
 
 //
@@ -214,6 +213,21 @@ body {
     min-width: 0;
     padding: 15px;
   }
+  // Keeps the footer at the bottom of the window on short pages. TinyMCE
+  // reuses this file with its own body, which must stay a plain block.
+  &:not(.mce-content-body):not(#main) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    > #main {
+      flex: 1 0 auto;
+      // A flex item with auto margins shrinks to its content, and .container
+      // has no width below @screen-sm-min.
+      @media (max-width: @screen-xs-max) {
+        width: 100%;
+      }
+    }
+  }
 }
 
 //Both for front office and TinyMCE
@@ -225,7 +239,7 @@ body {
 
 #content {
   padding-top: @navbar-height;
-  padding-bottom: @footer-height + @content-padding-bottom;
+  padding-bottom: @content-padding-bottom;
 }
 
 a:not(.btn):not(.tooltip):not(.ui-slider-handle) {
@@ -356,21 +370,23 @@ cite {
     font-style: italic;
     font-size: @font-size-h2;
     #slogan-buttons {
-      display: inline-block;
+      // A grid keeps the columns aligned, whatever #slogan's text-align is.
+      display: inline-grid;
+      grid-template-columns: repeat(3, 27px);
+      gap: 4px;
+      margin-left: (@grid-gutter-width / 2);
+      vertical-align: middle;
       font-size: @font-size-base;
+      br {
+        display: none;
+      }
       .btn {
-        position: relative;
-        top: -2px;
-        margin-top: 2px;
-        margin-bottom: 2px;
-        padding: 1px 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
         width: 27px;
-        &:first-of-type {
-          margin-left: (@grid-gutter-width / 2);
-        }
-        img {
-          vertical-align: -3px;
-        }
+        height: 22px;
       }
     }
   }
@@ -767,6 +783,46 @@ ul.jqtree-tree {
   }
 }
 
+// The bar is fixed, so a second line would hide the top of the page.
+.navbar-fixed-top {
+  @media (min-width: @screen-sm-min) {
+    .navbar-collapse {
+      // Bootstrap sets display: block !important on it.
+      display: flex !important;
+      // The clearfix pseudo-elements would become flex items.
+      &:before, &:after {
+        display: none;
+      }
+      ul.navbar-nav {
+        flex-shrink: 0;
+        &.navbar-right {
+          order: 2;
+        }
+      }
+      // Only the search form gives up space, and it stays left of the menus.
+      .navbar-form {
+        order: 1;
+        flex: 0 1 auto;
+        min-width: 0;
+        margin-left: auto;
+        .twitter-typeahead, .form-control {
+          min-width: 0;
+        }
+        .form-control {
+          width: 100%;
+        }
+      }
+    }
+  }
+  // Only about 100px are left for the form here, and the padding eats 30.
+  @media (min-width: @screen-sm-min) and (max-width: @screen-sm-max) {
+    .navbar-form {
+      padding-left: 0;
+      padding-right: 0;
+    }
+  }
+}
+
 .dezedeicon {
   font-family: 'Dezède icons';
   &.D:before {
@@ -850,18 +906,45 @@ form .results_on_deck {
 }
 
 #footer {
-  position: absolute;
-  height: @footer-height;
-  border-top-width: @footer-border-width;
+  margin-bottom: 0;
+  border-width: @footer-border-width 0 0;
+  border-radius: 0;
   ul.navbar-nav {
-    &:first-child {
-      margin-left: -@navbar-padding-horizontal;
-    }
+    margin-left: -@navbar-padding-horizontal;
     > li {
       > p, > a {
         margin: 0;
         padding: @navbar-padding-vertical @navbar-padding-horizontal;
         line-height: @footer-line-height;
+      }
+    }
+  }
+  @media (min-width: @screen-sm-min) {
+    .navbar-collapse {
+      // Bootstrap sets display: block !important on it.
+      display: flex !important;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      padding-left: 0;
+      padding-right: 0;
+      // The clearfix pseudo-elements would become flex items.
+      &:before, &:after {
+        display: none;
+      }
+    }
+    ul.navbar-nav {
+      display: flex;
+      flex-wrap: wrap;
+    }
+  }
+  // Wrapped rows would make the band too tall at full line height.
+  @media (min-width: @screen-sm-min) and (max-width: @screen-md-max) {
+    padding: 5px 0;
+    ul.navbar-nav > li {
+      > p, > a {
+        padding-top: 0;
+        padding-bottom: 0;
       }
     }
   }

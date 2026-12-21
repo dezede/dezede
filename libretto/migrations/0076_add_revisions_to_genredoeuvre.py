@@ -6,7 +6,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('wagtailcore', '0097_baselogentry_uuid_action_timestamp_indexes'),
-        ('libretto', '0074_add_revisions_to_lookup_models'),
+        ('libretto', '0075_add_revisions_to_lookup_models'),
     ]
 
     operations = [

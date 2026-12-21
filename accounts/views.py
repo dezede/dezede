@@ -1,4 +1,5 @@
 import datetime
+import math
 from django.contrib.auth import get_user_model
 from django.conf import settings
 from django.contrib.sites.models import Site
@@ -62,11 +63,14 @@ class EvenementsGraph(TemplateView):
     def get_context_data(self, **kwargs):
         context = super(EvenementsGraph, self).get_context_data(**kwargs)
 
-        qs = Evenement.objects.exclude(debut_date=None)
+        qs = Evenement.objects.published(self.request).exclude(debut_date=None)
 
         username = self.request.GET.get('username')
 
         if username is not None:
+            # Same answer for unknown users, so that it can't list usernames.
+            if not self.request.user.is_superuser:
+                raise Http404
             User = get_user_model()
             if not User.objects.filter(username=username).exists():
                 raise Http404
@@ -110,7 +114,13 @@ class EvenementsGraph(TemplateView):
         context['data'] = sorted(data, key=lambda d: d['year'])
 
         def get_float(attr):
-            return float(self.request.GET.get(attr) or getattr(self, attr))
+            default = float(getattr(self, attr))
+            try:
+                value = float(self.request.GET.get(attr) or default)
+            except ValueError:
+                return default
+            # float() accepts 'nan' and 'inf', which would corrupt the SVG.
+            return value if math.isfinite(value) else default
 
         row_length = self.row_length
 

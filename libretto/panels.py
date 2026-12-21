@@ -11,14 +11,18 @@ class ValidatedInlinePanel(InlinePanel):
     only (fields/widgets), defaulting the form to ``ClusterForm`` and ignoring
     any ``base_form_class`` declared on the child model. We inject it here so
     the child form's ``clean()`` validation (e.g. INCOMPATIBLES) is enforced
-    when editing children inline.
+    when editing children inline. A ``base_formset_class`` on the child model
+    is used the same way, for formset-wide rules and their messages.
     """
     def get_form_options(self):
         opts = super().get_form_options()
-        base_form_class = getattr(
-            self.db_field.related_model, 'base_form_class', None)
+        child_model = self.db_field.related_model
+        base_form_class = getattr(child_model, 'base_form_class', None)
         if base_form_class is not None:
             opts['formsets'][self.relation_name]['form'] = base_form_class
+        base_formset_class = getattr(child_model, 'base_formset_class', None)
+        if base_formset_class is not None:
+            opts['formsets'][self.relation_name]['formset'] = base_formset_class
         return opts
 
 

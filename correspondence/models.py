@@ -173,15 +173,15 @@ class LetterCorpus(BasePage):
 
     @cached_property
     def total_count(self) -> int:
-        return Letter.objects.child_of(self).count()
+        return Letter.objects.child_of(self).live().count()
 
     @cached_property
     def from_count(self) -> int:
-        return Letter.objects.child_of(self).filter(sender_persons=self.person).count()
+        return Letter.objects.child_of(self).live().filter(sender_persons=self.person).count()
 
     @cached_property
     def to_count(self) -> int:
-        return Letter.objects.child_of(self).filter(recipient_persons=self.person).count()
+        return Letter.objects.child_of(self).live().filter(recipient_persons=self.person).count()
 
 
 class LetterSender(Orderable):

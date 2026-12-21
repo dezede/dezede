@@ -8,7 +8,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('wagtailcore', '0097_baselogentry_uuid_action_timestamp_indexes'),
-        ('libretto', '0072_alter_sourceensemble_options_and_more'),
+        ('libretto', '0073_alter_sourceensemble_options_and_more'),
     ]
 
     operations = [

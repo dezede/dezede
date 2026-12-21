@@ -238,8 +238,27 @@ def change_results_order(context, order_by='default'):
     return '?' + query_dict.urlencode()
 
 
+def _keep_end(text: str, size: int) -> str:
+    tail = text[-size:]
+    parts = tail.split(maxsplit=1)
+    return parts[1] if len(parts) == 2 else tail
+
+
+def _keep_start(text: str, size: int) -> str:
+    head = text[:size]
+    parts = head.rsplit(maxsplit=1)
+    if len(parts) == 2:
+        return parts[0]
+    return head.rstrip() or head
+
+
 @register.filter
 def highlight(content: str, query: str, fragment_size: int = 250):
+    """
+    `query` must hold at least one word. With none, the pattern matches
+    nothing between punctuation and spaces, and empty marks are added.
+    The search page never calls this for a blank query.
+    """
     highlighted = []
     words = set(query.split())
     # This handles removing diacritics from the query,
@@ -261,12 +280,14 @@ def highlight(content: str, query: str, fragment_size: int = 250):
         if i % 2 == 0:
             if i == 0:
                 if len(group) > fragment_size:
-                    group = '[…] ' + group[-(fragment_size - 4):].split(maxsplit=1)[1]
+                    group = '[…] ' + _keep_end(group, fragment_size - 4)
             elif i == len(groups) - 1:
                 if len(group) > fragment_size:
-                    group = group[:fragment_size - 4].rsplit(maxsplit=1)[0] + ' […]'
+                    group = _keep_start(group, fragment_size - 4) + ' […]'
             elif len(group) > fragment_size * 2:
-                group = group[:fragment_size - 3].rsplit(maxsplit=1)[0] + ' […] ' + group[-(fragment_size - 3):].split(maxsplit=1)[1]
+                group = (
+                    _keep_start(group, fragment_size - 3) + ' […] '
+                    + _keep_end(group, fragment_size - 3))
             highlighted.append(group)
         else:
             highlighted.append(f'<mark>{group}</mark>')

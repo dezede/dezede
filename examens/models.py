@@ -9,6 +9,7 @@ from django.db.models import (
 from django.utils.formats import date_format
 from django.utils.translation import gettext_lazy as _
 from modelcluster.fields import ParentalKey
+from modelcluster.forms import BaseChildFormSet
 from modelcluster.models import ClusterableModel
 from tinymce.widgets import TinyMCE
 from wagtail.admin.panels import FieldPanel, FieldRowPanel
@@ -44,7 +45,7 @@ class Level(ClusterableModel):
     panels = [
         FieldPanel('number'),
         FieldPanel('help_message', widget=TinyMCE),
-        ValidatedInlinePanel('level_sources', label=_('sources')),
+        ValidatedInlinePanel('level_sources', label=_('sources'), min_num=1),
     ]
 
     class Meta:
@@ -63,9 +64,18 @@ def limit_choices_to_possible_sources():
     )}
 
 
+class LevelSourceFormSet(BaseChildFormSet):
+    default_error_messages = {
+        'too_few_forms': _('Un niveau doit avoir au moins une source.'),
+    }
+
+
 class LevelSource(Model):
+    base_formset_class = LevelSourceFormSet
+
     level = ParentalKey(Level, related_name='level_sources', on_delete=CASCADE,
                         verbose_name=_('niveau'))
+    # TODO: Make on_delete PROTECT, so deleting a source can't empty a level.
     source = OneToOneField(
         'libretto.source', limit_choices_to=limit_choices_to_possible_sources,
         related_name='+', verbose_name=_('source'), on_delete=CASCADE)
@@ -167,7 +177,11 @@ class TakenExam(ClusterableModel):
         last_sent_level = taken_for_this_level.was_sent().first()
         already_taken_level = taken_for_this_level.first()
         if already_taken_level is None:
-            taken_level.source = current_level.sources.order_by('?')[0]
+            source = current_level.sources.order_by('?').first()
+            if source is None:
+                # The view turns this into a 404.
+                raise Level.DoesNotExist('This level has no source.')
+            taken_level.source = source
         elif not already_taken_level.was_sent:
             return already_taken_level
         else:

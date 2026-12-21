@@ -7,7 +7,7 @@ import libretto.models.base
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('libretto', '0075_add_revisions_to_genredoeuvre'),
+        ('libretto', '0076_add_revisions_to_genredoeuvre'),
     ]
 
     operations = [

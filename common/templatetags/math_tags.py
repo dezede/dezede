@@ -6,11 +6,6 @@ register = Library()
 
 
 @register.filter
-def absolute(x):
-    return abs(x)
-
-
-@register.filter
 def subtract(x, y):
     return x - y
 

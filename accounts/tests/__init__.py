@@ -14,3 +14,4 @@ from .login import LoginTestCase
 from .password_change import PasswordChangeTestCase, PasswordSetTestCase
 from .login_confirmation_mail import LoginConfirmationMailTestCase
 from .wagtail_user_forms import WagtailUserFormsTestCase
+from .deletion import PageOwnerDeletionTestCase

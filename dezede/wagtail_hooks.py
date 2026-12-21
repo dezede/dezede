@@ -193,3 +193,51 @@ class DiapositiveViewSet(PublishedViewSet):
     def get_queryset(self, request):
         # Without it, each row of the list queries its linked object.
         return super().get_queryset(request).prefetch_related('content_object')
+
+
+@hooks.register('before_delete_user')
+def refuse_deleting_page_owner(request, user):
+    from django.contrib import messages
+    from django.shortcuts import redirect
+    from django.urls import reverse
+    from django.utils.translation import ngettext
+    from accounts.models import pages_orphaned_by_deleting
+
+    count = pages_orphaned_by_deleting([user]).count()
+    if not count:
+        return None
+    messages.error(request, ngettext(
+        'Impossible de supprimer cet utilisateur : lui ou un de ses '
+        'disciples est propriétaire d’une page. Attribuez-la d’abord à un '
+        'autre utilisateur.',
+        'Impossible de supprimer cet utilisateur : lui ou un de ses '
+        'disciples est propriétaire de %(count)d pages. Attribuez-les '
+        'd’abord à un autre utilisateur.',
+        count) % {'count': count})
+    return redirect(reverse('wagtailusers_users:edit', args=[user.pk]))
+
+
+# Wagtail's bulk delete never calls `before_delete_user`. This hook only
+# runs on POST, so the confirmation page is still shown.
+@hooks.register('before_bulk_action')
+def refuse_bulk_deleting_page_owners(request, action_type, objects, action):
+    from django.contrib import messages
+    from django.contrib.auth import get_user_model
+    from django.shortcuts import redirect
+    from django.utils.translation import ngettext
+    from accounts.models import pages_orphaned_by_deleting
+
+    if action_type != 'delete' or action.model is not get_user_model():
+        return None
+    count = pages_orphaned_by_deleting(objects).count()
+    if not count:
+        return None
+    messages.error(request, ngettext(
+        'Impossible de supprimer ces utilisateurs : l’un d’eux ou un de '
+        'leurs disciples est propriétaire d’une page. Attribuez-la d’abord '
+        'à un autre utilisateur.',
+        'Impossible de supprimer ces utilisateurs : l’un d’eux ou un de '
+        'leurs disciples est propriétaire de %(count)d pages. Attribuez-les '
+        'd’abord à un autre utilisateur.',
+        count) % {'count': count})
+    return redirect(action.next_url)

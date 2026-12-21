@@ -1,5 +1,4 @@
 from .admin_urls import *
-from .api import *
 from .choosers import *
 from .dedicaces import *
 from .models import *
