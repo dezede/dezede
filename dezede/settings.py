@@ -344,6 +344,10 @@ WAGTAILSEARCH_BACKENDS = {
 }
 
 WAGTAILADMIN_RICH_TEXT_EDITORS = {
+    # Letter.description and the text blocks of LetterIndex and LetterCorpus.
+    # TODO: once the table feature is committed, give 'default' the features of 'presentation'
+    # (no strikethrough or indent, plus align-right), delete 'presentation', and make the
+    # Source and Dossier presentation fields use 'default'.
     "default": {
         "WIDGET": "wagtail.admin.rich_text.DraftailRichTextArea",
         'OPTIONS': {
@@ -355,25 +359,74 @@ WAGTAILADMIN_RICH_TEXT_EDITORS = {
             ],
         },
     },
+    # Letter.transcription and Source.transcription.
     'transcription': {
+        # TODO: add 'table' once the table feature lands.
         'WIDGET': 'wagtail.admin.rich_text.DraftailRichTextArea',
         'OPTIONS': {
             'features': [
-                'h2', 'h3', 'h4', 'bold', 'italic', 'underline', 'ol', 'ul', 'superscript', 'small-caps',
+                'h2', 'h3', 'h4', 'bold', 'italic', 'underline', 'strikethrough', 'ol', 'ul', 'superscript', 'small-caps',
                 'hr', 'blockquote', 'image', 'note-anchor', 'note-reference',
                 # Link has to be after notes, otherwise link replaces all notes after saving.
                 'link',
-                'align-center', 'align-right', 'nbsp',
+                'align-center', 'align-right', 'indent', 'nbsp',
                 'individu-link', 'ensemble-link', 'lieu-link', 'oeuvre-link', 'partie-link', 'evenement-link', 'source-link',
             ],
         },
     },
+    # Letter.edition, the printed text.
     'edition': {
         'WIDGET': 'wagtail.admin.rich_text.DraftailRichTextArea',
         'OPTIONS': {
             'features': ['italic'],
         }
-    }
+    },
+    # Profiles for the HTML fields that move from TinyMCE to RichTextField; no field uses them yet.
+    # TODO: add 'profession-link' and 'dossier-link' to every profile once registered.
+    # notes_publiques and notes_privees of every model, Individu.biographie, Lieu.historique,
+    # Etat.message and the HierarchicUser texts. Every user writes in them, so this is the
+    # most limited profile.
+    'notes': {
+        'WIDGET': 'wagtail.admin.rich_text.DraftailRichTextArea',
+        'OPTIONS': {
+            'features': [
+                'h2', 'h3', 'h4', 'bold', 'italic', 'strikethrough', 'ol', 'ul',
+                'superscript', 'small-caps', 'link', 'nbsp',
+                'individu-link', 'ensemble-link', 'lieu-link', 'oeuvre-link', 'partie-link', 'evenement-link', 'source-link',
+            ],
+        },
+    },
+    # The six presentation fields of Source and Dossier (presentation, contexte, publications,
+    # developpements, sources_et_protocole, bibliographie). To be merged into 'default'.
+    'presentation': {
+        # TODO: add 'table' once the table feature lands.
+        'WIDGET': 'wagtail.admin.rich_text.DraftailRichTextArea',
+        'OPTIONS': {
+            'features': [
+                'h2', 'h3', 'h4', 'bold', 'italic', 'ol', 'ul',
+                'superscript', 'small-caps', 'blockquote', 'hr',
+                'image', 'embed', 'document-link', 'note-anchor', 'note-reference',
+                # Link has to be after notes, otherwise link replaces all notes after saving.
+                'link',
+                'align-right', 'nbsp',
+                'individu-link', 'ensemble-link', 'lieu-link', 'oeuvre-link', 'partie-link', 'evenement-link', 'source-link',
+            ],
+        },
+    },
+    # Level.help_message and TakenLevel.transcription.
+    'examens': {
+        # Pupils' answers are graded tag by tag against Source.transcription.
+        # TODO: add 'table' once the table feature lands.
+        'WIDGET': 'wagtail.admin.rich_text.DraftailRichTextArea',
+        'OPTIONS': {
+            'features': [
+                'h2', 'h3', 'h4', 'bold', 'italic', 'underline', 'strikethrough', 'ol', 'ul',
+                'superscript', 'small-caps', 'blockquote', 'link',
+                'align-center', 'align-right', 'indent', 'nbsp',
+                'individu-link', 'ensemble-link', 'lieu-link', 'oeuvre-link', 'partie-link', 'evenement-link', 'source-link',
+            ],
+        },
+    },
 }
 
 # Custom settings

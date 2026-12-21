@@ -348,9 +348,11 @@ class StrikethroughFeatureTestCase(SimpleTestCase):
         widget = DraftailRichTextArea(features=editor_features(name))
         return [style['type'] for style in widget.options.get('inlineStyles', [])]
 
-    def test_only_the_default_editor_has_it(self):
-        self.assertIn('STRIKETHROUGH', self._inline_styles('default'))
-        for name in ('transcription', 'edition'):
+    def test_editors_that_have_it(self):
+        for name in ('default', 'transcription', 'notes', 'examens'):
+            with self.subTest(editor=name):
+                self.assertIn('STRIKETHROUGH', self._inline_styles(name))
+        for name in ('edition', 'presentation'):
             with self.subTest(editor=name):
                 self.assertNotIn('STRIKETHROUGH', self._inline_styles(name))
 
@@ -366,16 +368,18 @@ class IndentFeatureTestCase(SimpleTestCase):
     def _options(self, name):
         return DraftailRichTextArea(features=editor_features(name)).options
 
-    def test_default_editor_has_the_block_types_and_controls(self):
-        widget = DraftailRichTextArea(features=editor_features('default'))
-        block_types = [block['type'] for block in widget.options['blockTypes']]
-        controls = [control['type'] for control in widget.options['controls']]
-        for level in self.LEVELS:
-            self.assertIn(f'indent-{level}', block_types)
-        self.assertNotIn('indent-12', block_types)
-        self.assertIn('indent-increase', controls)
-        self.assertIn('indent-decrease', controls)
-        self.assertIn('dezede/draftail_indent.', str(widget.media))
+    def test_indent_editors_have_the_block_types_and_controls(self):
+        for name in ('default', 'transcription', 'examens'):
+            with self.subTest(editor=name):
+                widget = DraftailRichTextArea(features=editor_features(name))
+                block_types = [block['type'] for block in widget.options['blockTypes']]
+                controls = [control['type'] for control in widget.options['controls']]
+                for level in self.LEVELS:
+                    self.assertIn(f'indent-{level}', block_types)
+                self.assertNotIn('indent-12', block_types)
+                self.assertIn('indent-increase', controls)
+                self.assertIn('indent-decrease', controls)
+                self.assertIn('dezede/draftail_indent.', str(widget.media))
 
     def test_level_block_types_get_no_toolbar_button(self):
         for block in self._options('default')['blockTypes']:
@@ -384,7 +388,7 @@ class IndentFeatureTestCase(SimpleTestCase):
                 self.assertNotIn('label', block)
 
     def test_other_editors_have_none_of_it(self):
-        for name in ('transcription', 'edition'):
+        for name in ('edition', 'notes', 'presentation'):
             with self.subTest(editor=name):
                 widget = DraftailRichTextArea(features=editor_features(name))
                 block_types = [block['type'] for block in widget.options.get('blockTypes', [])]
