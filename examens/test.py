@@ -476,7 +476,9 @@ class AdminNiveauTestCase(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(Level.objects.exists())
         formset = response.context['inline_admin_formsets'][0].formset
-        self.assertTrue(formset.non_form_errors())
+        self.assertEqual(
+            formset.non_form_errors(),
+            ['Un niveau doit avoir au moins une source.'])
 
     def test_le_formulaire_neuf_affiche_une_ligne_vide(self):
         admin = get_user_model().objects.create_superuser(

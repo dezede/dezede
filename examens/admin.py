@@ -1,14 +1,22 @@
 from django.contrib.admin import (
     TabularInline, StackedInline, register, ModelAdmin)
 from django.db.models import Avg
+from django.forms import BaseInlineFormSet
 from django.utils.translation import gettext_lazy as _
 
 from .forms import LevelAdminForm, TakenLevelForm
 from .models import Level, LevelSource, TakenExam, TakenLevel
 
 
+class LevelSourceFormSet(BaseInlineFormSet):
+    default_error_messages = {
+        'too_few_forms': _('Un niveau doit avoir au moins une source.'),
+    }
+
+
 class LevelSourceInline(TabularInline):
     model = LevelSource
+    formset = LevelSourceFormSet
     extra = 0
     min_num = 1
 
