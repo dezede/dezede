@@ -1,3 +1,4 @@
+import json
 import shutil
 import tempfile
 from datetime import date, datetime
@@ -22,7 +23,9 @@ from django.utils import timezone
 from PIL import Image
 from wagtail.admin.icons import get_icons
 from wagtail.admin.panels import MultiFieldPanel
-from wagtail.admin.rich_text import DraftailRichTextArea
+from wagtail.admin.rich_text import (
+    DraftailRichTextArea, get_rich_text_editor_widget,
+)
 from wagtail.admin.rich_text.converters.contentstate import ContentstateConverter
 from wagtail.images.models import Image as WagtailImage
 from wagtail.models import Collection
@@ -360,6 +363,36 @@ class StrikethroughFeatureTestCase(SimpleTestCase):
         converter = ContentstateConverter(editor_features('default'))
         state = converter.from_database_format('<p>Froh : <s>Gaston Dubois</s> Nansen</p>')
         self.assertIn('<s>Gaston Dubois</s>', converter.to_database_format(state))
+
+
+class BoldItalicFeatureTestCase(SimpleTestCase):
+    # feature: (input, expected output)
+    CASES = {
+        'bold': ('<strong>one</strong> <b>two</b>', '<strong>one</strong> <strong>two</strong>'),
+        'italic': ('<em>three</em> <i>four</i>', '<em>three</em> <em>four</em>'),
+    }
+
+    def _content(self, features):
+        cases = [case for feature, case in self.CASES.items() if feature in features]
+        return (' '.join(html for html, _ in cases), ' '.join(expected for _, expected in cases))
+
+    def test_every_editor_saves_strong_and_em(self):
+        for name, editor in settings.WAGTAILADMIN_RICH_TEXT_EDITORS.items():
+            features = editor['OPTIONS']['features']
+            html, expected = self._content(features)
+            if not html:
+                continue
+            with self.subTest(editor=name):
+                source = f'<p>{html}</p>'
+                if 'table' in features:
+                    cell_html, cell_expected = self._content(editor['OPTIONS']['table_cell_features'])
+                    source += f'<table><tbody><tr><td>{cell_html}</td></tr></tbody></table>'
+                widget = get_rich_text_editor_widget(name)
+                value = widget.format_value(source)
+                output = widget.value_from_datadict({'f': value}, {}, 'f')
+                self.assertIn(f'>{expected}</p>', output)
+                if 'table' in features:
+                    self.assertIn(f'<td>{cell_expected}</td>', output)
 
 
 class IndentFeatureTestCase(SimpleTestCase):

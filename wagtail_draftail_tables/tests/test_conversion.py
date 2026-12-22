@@ -18,7 +18,9 @@ def to_editor(widget, html):
 
 
 def to_database(widget, contentstate):
-    return widget.value_from_datadict({'f': json.dumps(contentstate)}, {}, 'f')
+    html = widget.value_from_datadict({'f': json.dumps(contentstate)}, {}, 'f')
+    # A host project may save <strong> and <em> instead of Wagtail's <b> and <i>.
+    return re.sub(r'<(/?)(strong|em)>', lambda m: f'<{m[1]}{"b" if m[2] == "strong" else "i"}>', html)
 
 
 def round_trip(widget, html):

@@ -173,6 +173,20 @@ def register_underline_feature(features):
     features.register_converter_rule('contentstate', feature_name, db_conversion)
 
 
+@hooks.register('register_rich_text_features', order=1)  # after Wagtail's own
+def register_semantic_bold_italic(features):
+    """
+    Wagtail saves <b> and <i>, but the stored legacy HTML, exam grading and
+    `sanitize_html` use <strong> and <em>. All four tags are still read.
+    """
+    for name, style, tags in (('bold', 'BOLD', ('strong', 'b')),
+                              ('italic', 'ITALIC', ('em', 'i'))):
+        features.register_converter_rule('contentstate', name, {
+            'from_database_format': {tag: InlineStyleElementHandler(style) for tag in tags},
+            'to_database_format': {'style_map': {style: tags[0]}},
+        })
+
+
 # FIXME: replace with WAGTAILSNIPPETS_MENU_SHOW_ALL = False when upgrading to Wagtail 7.0.
 @hooks.register('construct_main_menu')
 def hide_snippets_menu_item(request, menu_items):
