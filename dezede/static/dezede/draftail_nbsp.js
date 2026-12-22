@@ -69,10 +69,13 @@
     }, children);
   }
 
+  // A decorator takes its characters away from the entity decorators, so a space
+  // marked inside a link would stop the whole link from being drawn as one.
   function findNbsp(block, callback) {
     const text = block.getText();
     for (let i = 0; i < text.length; i++) {
-      if (text[i] === NBSP || text[i] === NARROW_NBSP) callback(i, i + 1);
+      const isSpace = text[i] === NBSP || text[i] === NARROW_NBSP;
+      if (isSpace && block.getEntityAt(i) === null) callback(i, i + 1);
     }
   }
 
