@@ -1,0 +1,30 @@
+# Its own project name, so it never touches the containers of another stack.
+name: wagtail-draftail-tables-tests
+
+services:
+  web:
+    build: .
+    volumes:
+      - ..:/src/wagtail_draftail_tables:ro
+    # The database is in /tmp, so each new container starts from nothing.
+    command: sh -c "django-admin migrate && django-admin create_test_data && django-admin runserver 0.0.0.0:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/wagtail-admin/login/')"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  cypress:
+    image: cypress/included:16.5.1
+    profiles: [cypress]
+    # So that screenshots are not owned by root.
+    user: "1000:1000"
+    environment:
+      HOME: /tmp
+      CYPRESS_BASE_URL: http://web:8000
+    volumes:
+      - .:/e2e
+    working_dir: /e2e
+    depends_on:
+      web:
+        condition: service_healthy

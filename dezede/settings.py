@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     'exporter',
 
     'wagtail_notes',
+    'wagtail_draftail_tables',
     'wagtail_linksnippet',
     'wagtailfontawesomesvg',
     'wagtail.api.v2',
@@ -349,27 +350,36 @@ WAGTAILADMIN_RICH_TEXT_EDITORS = {
     # (no strikethrough or indent, plus align-right), delete 'presentation', and make the
     # Source and Dossier presentation fields use 'default'.
     "default": {
-        "WIDGET": "wagtail.admin.rich_text.DraftailRichTextArea",
+        "WIDGET": "wagtail_draftail_tables.widgets.TableDraftailRichTextArea",
         'OPTIONS': {
             'features': [
                 'h2', 'h3', 'h4', 'bold', 'italic', 'strikethrough', 'ol', 'ul', 'superscript', 'small-caps',
-                'hr', 'link', 'document-link', 'image', 'embed',
+                'hr', 'link', 'document-link', 'image', 'embed', 'table',
                 'blockquote', 'note-anchor', 'note-reference', 'nbsp', 'indent',
+                'individu-link', 'ensemble-link', 'lieu-link', 'oeuvre-link', 'partie-link', 'evenement-link', 'source-link',
+            ],
+            'table_cell_features': [
+                'bold', 'italic', 'strikethrough', 'superscript', 'small-caps',
+                'link', 'document-link', 'nbsp',
                 'individu-link', 'ensemble-link', 'lieu-link', 'oeuvre-link', 'partie-link', 'evenement-link', 'source-link',
             ],
         },
     },
     # Letter.transcription and Source.transcription.
     'transcription': {
-        # TODO: add 'table' once the table feature lands.
-        'WIDGET': 'wagtail.admin.rich_text.DraftailRichTextArea',
+        'WIDGET': 'wagtail_draftail_tables.widgets.TableDraftailRichTextArea',
         'OPTIONS': {
             'features': [
                 'h2', 'h3', 'h4', 'bold', 'italic', 'underline', 'strikethrough', 'ol', 'ul', 'superscript', 'small-caps',
-                'hr', 'blockquote', 'image', 'note-anchor', 'note-reference',
+                'hr', 'blockquote', 'image', 'table', 'note-anchor', 'note-reference',
                 # Link has to be after notes, otherwise link replaces all notes after saving.
                 'link',
                 'align-center', 'align-right', 'indent', 'nbsp',
+                'individu-link', 'ensemble-link', 'lieu-link', 'oeuvre-link', 'partie-link', 'evenement-link', 'source-link',
+            ],
+            'table_cell_features': [
+                'bold', 'italic', 'underline', 'strikethrough', 'superscript', 'small-caps',
+                'link', 'nbsp',
                 'individu-link', 'ensemble-link', 'lieu-link', 'oeuvre-link', 'partie-link', 'evenement-link', 'source-link',
             ],
         },

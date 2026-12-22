@@ -163,6 +163,7 @@ def sanitize_html(html, include_links=True):
             'span': ['class', 'style'],
             'p': ['style'],
             'table': ['align'],
+            'th': ['scope'],
         },
         css_sanitizer=css_sanitizer,
         strip=True,

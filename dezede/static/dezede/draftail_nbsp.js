@@ -84,10 +84,12 @@
   // Wagtail keeps one plugin per `type`, so the second button needs its own type.
   window.draftail.registerPlugin({ type: 'narrow-nbsp', inline: NarrowNbspButton }, 'controls');
 
-  window.draftail.registerPlugin(
-    { type: 'nbsp', strategy: findNbsp, component: NbspDecorator },
-    'decorators',
-  );
+  const nbspDecorator = { type: 'nbsp', strategy: findNbsp, component: NbspDecorator };
+  window.draftail.registerPlugin(nbspDecorator, 'decorators');
+  // The table previews of wagtail-draftail-tables cannot read Wagtail's plugins,
+  // only this array. Without the package, nothing reads it.
+  window.draftailTablesPreviewDecorators = window.draftailTablesPreviewDecorators || [];
+  window.draftailTablesPreviewDecorators.push(nbspDecorator);
 
   window.draftail.registerPlugin({
     type: 'nbsp',

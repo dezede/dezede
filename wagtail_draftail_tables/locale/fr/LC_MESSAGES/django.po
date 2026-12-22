@@ -1,0 +1,124 @@
+# French translation of wagtail-draftail-tables.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: wagtail-draftail-tables\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-22 12:00+0100\n"
+"PO-Revision-Date: 2026-12-22 12:00+0100\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#: wagtail_draftail_tables/widgets.py
+#: wagtail_draftail_tables/wagtail_hooks.py
+msgid "Table"
+msgstr "Tableau"
+
+#: wagtail_draftail_tables/widgets.py
+msgid "Headers"
+msgstr "En-têtes"
+
+#: wagtail_draftail_tables/widgets.py
+msgid "No headers"
+msgstr "Aucun en-tête"
+
+#: wagtail_draftail_tables/widgets.py
+msgid "First row"
+msgstr "Première ligne"
+
+#: wagtail_draftail_tables/widgets.py
+msgid "First column"
+msgstr "Première colonne"
+
+#: wagtail_draftail_tables/widgets.py
+msgid "First row and first column"
+msgstr "Première ligne et première colonne"
+
+#: wagtail_draftail_tables/widgets.py
+msgid "Clear contents"
+msgstr "Effacer le contenu"
+
+#: wagtail_draftail_tables/widgets.py
+msgid "Del"
+msgstr "Suppr"
+
+#: wagtail_draftail_tables/widgets.py
+msgid "Insert a row above"
+msgstr "Insérer une ligne au-dessus"
+
+#: wagtail_draftail_tables/widgets.py
+#, python-brace-format
+msgid "Insert {count} rows above"
+msgstr "Insérer {count} lignes au-dessus"
+
+#: wagtail_draftail_tables/widgets.py
+msgid "Insert a row below"
+msgstr "Insérer une ligne en dessous"
+
+#: wagtail_draftail_tables/widgets.py
+#, python-brace-format
+msgid "Insert {count} rows below"
+msgstr "Insérer {count} lignes en dessous"
+
+#: wagtail_draftail_tables/widgets.py
+#, python-brace-format
+msgid "Delete row {first}"
+msgstr "Supprimer la ligne {first}"
+
+#: wagtail_draftail_tables/widgets.py
+#, python-brace-format
+msgid "Delete rows {first} to {last}"
+msgstr "Supprimer les lignes {first} à {last}"
+
+#: wagtail_draftail_tables/widgets.py
+msgid "Insert a column on the left"
+msgstr "Insérer une colonne à gauche"
+
+#: wagtail_draftail_tables/widgets.py
+#, python-brace-format
+msgid "Insert {count} columns on the left"
+msgstr "Insérer {count} colonnes à gauche"
+
+#: wagtail_draftail_tables/widgets.py
+msgid "Insert a column on the right"
+msgstr "Insérer une colonne à droite"
+
+#: wagtail_draftail_tables/widgets.py
+#, python-brace-format
+msgid "Insert {count} columns on the right"
+msgstr "Insérer {count} colonnes à droite"
+
+#: wagtail_draftail_tables/widgets.py
+#, python-brace-format
+msgid "Delete column {first}"
+msgstr "Supprimer la colonne {first}"
+
+#: wagtail_draftail_tables/widgets.py
+#, python-brace-format
+msgid "Delete columns {first} to {last}"
+msgstr "Supprimer les colonnes {first} à {last}"
+
+#: wagtail_draftail_tables/widgets.py
+msgid "Tab / Shift+Tab: next / previous cell · Enter: cell below · Alt+Enter: new line in the cell · Right-click: insert or delete rows and columns"
+msgstr "Tab / Maj+Tab : cellule suivante / précédente · Entrée : cellule du dessous · Alt+Entrée : nouvelle ligne dans la cellule · Clic droit : insérer ou supprimer des lignes et colonnes"
+
+#: wagtail_draftail_tables/widgets.py
+msgid "Confirm"
+msgstr "Valider"
+
+#: wagtail_draftail_tables/widgets.py
+msgid "Cancel"
+msgstr "Annuler"
+
+#: wagtail_draftail_tables/widgets.py
+msgid "Edit"
+msgstr "Modifier"
+
+#: wagtail_draftail_tables/widgets.py
+msgid "Delete"
+msgstr "Supprimer"

@@ -1,0 +1,297 @@
+/* Preview of a table in the main editor. */
+
+/* The preview sits inside the `contenteditable` of Draft.js, which takes a
+   selection made here for one of the table block, and opens its toolbar. */
+.TableBlock {
+  margin: 0.5rem 0;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.TableBlock__scroll {
+  overflow-x: auto;
+}
+
+.TableBlock__table {
+  border-collapse: collapse;
+  width: auto;
+}
+
+.TableBlock__table th,
+.TableBlock__table td {
+  border: 1px solid var(--w-color-border-furniture, #ccc);
+  padding: 0.25rem 0.5rem;
+  min-width: 3rem;
+  height: 1.5rem;
+  text-align: start;
+  vertical-align: top;
+}
+
+.TableBlock__table th {
+  background: var(--w-color-grey-50, #f3f3f3);
+  font-weight: 700;
+}
+
+.TableBlock__table {
+  white-space: pre-wrap;
+}
+
+/* As Draftail draws superscript, not as the admin draws `<sup>`. */
+.TableBlock__table sup {
+  position: static;
+  font-size: 80%;
+  line-height: 1;
+  vertical-align: super;
+}
+
+.TableBlock__actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+/* Overlay editor. Its z-index must stay under Wagtail's `.modal-backdrop` (490)
+   and `.modal` (500), so that the chooser opened from a cell shows above it. */
+
+.TableEditor {
+  position: fixed;
+  inset: 0;
+  z-index: 480;
+  display: flex;
+  flex-direction: column;
+  overscroll-behavior: contain;
+  background: var(--w-color-surface-page, #fff);
+}
+
+.TableEditor__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--w-color-border-furniture, #ccc);
+}
+
+.TableEditor__title {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.TableEditor__label {
+  margin: 0;
+}
+
+.TableEditor__spacer {
+  flex: 1;
+}
+
+.TableEditor__body {
+  flex: 1;
+  overflow: auto;
+  /* The top padding leaves room for the floating toolbar of a first-row cell. */
+  padding: 4rem 1.25rem 1.25rem;
+}
+
+.TableEditor__table {
+  border-collapse: collapse;
+}
+
+.TableEditor__table td {
+  min-width: 14rem;
+  padding: 0;
+  border: 1px solid var(--w-color-border-furniture, #ccc);
+  vertical-align: top;
+  cursor: text;
+}
+
+.TableEditor__table td.is-header {
+  background: var(--w-color-grey-50, #f3f3f3);
+  font-weight: 700;
+}
+
+.TableEditor__table td.is-selected {
+  background: color-mix(in srgb, #007d7e 12%, var(--w-color-surface-page, #fff));
+}
+
+.TableEditor__table td.is-current {
+  outline: 2px solid var(--w-color-border-field-focus, #007d7e);
+  outline-offset: -2px;
+}
+
+/* As in a spreadsheet, the current cell of a range is not tinted. */
+.TableEditor__table td.is-current.is-selected:not(.is-header) {
+  background: transparent;
+}
+
+/* Cells are flush: the editors have no box of their own. */
+.TableEditor__table .Draftail-Editor {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: none;
+  outline: 0;
+}
+
+.TableEditor__table .public-DraftEditor-content {
+  min-height: 0;
+  padding: 0.375rem 0.625rem;
+  border: 0;
+  outline: 0;
+  font-size: 0.9375rem;
+  font-weight: inherit;
+  line-height: 1.5;
+}
+
+.TableEditor__table .Draftail-block--unstyled,
+.TableEditor__table .public-DraftStyleDefault-block {
+  margin: 0;
+  padding: 0;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+/* A selection of cells replaces the text selection that dragging also makes. */
+.TableEditor.has-range .TableEditor__table ::selection {
+  background: transparent;
+}
+
+.TableEditor.is-dragging .Draftail-Toolbar,
+.TableEditor.is-dragging [data-tippy-root] {
+  display: none !important;
+}
+
+.TableEditor__help {
+  margin: 0;
+  padding: 0.5rem 1.25rem;
+  font-size: 0.75rem;
+  color: var(--w-color-text-meta, #5c5c5c);
+}
+
+/* Context menu. */
+
+.TableEditor__menu {
+  position: fixed;
+  z-index: 10000;
+  min-width: 17rem;
+  max-height: calc(100vh - 8px);
+  overflow: auto;
+  padding: 0.375rem 0;
+  border: 1px solid var(--w-color-border-furniture, #ccc);
+  border-radius: 6px;
+  background: var(--w-color-surface-page, #fff);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 20%);
+}
+
+.TableEditor__item {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.4rem 1rem;
+  border: 0;
+  background: none;
+  color: var(--w-color-text-context, #262626);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+.TableEditor__item:hover:not(:disabled),
+.TableEditor__item:focus {
+  background: var(--w-color-grey-50, #f6f6f8);
+  color: var(--w-color-text-link-default, #007d7e);
+  outline: 0;
+}
+
+.TableEditor__item:focus-visible {
+  box-shadow: inset 3px 0 0 var(--w-color-border-field-focus, #007d7e);
+}
+
+.TableEditor__item.is-danger {
+  color: var(--w-color-critical-200, #cd3238);
+}
+
+.TableEditor__item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.TableEditor__item kbd {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--w-color-text-meta, #767676);
+}
+
+.TableEditor__separator {
+  margin: 0.3rem 0;
+  border-top: 1px solid var(--w-color-border-furniture, #ccc);
+}
+
+/* The placeholder of the main editor is too long for a cell. */
+.TableEditor .Draftail-block--empty::before {
+  content: none !important;
+}
+
+/* Toolbars. Cells have no block types, so the "+" button is useless there. */
+.TableEditor .Draftail-BlockToolbar {
+  display: none;
+}
+
+.TableEditor .Draftail-Editor {
+  --draftail-offset-inline-start: 0px;
+}
+
+/* Sticky mode renders a toolbar in every cell. Only the focused cell needs one. */
+.TableEditor .Draftail-Editor:not(.Draftail-Editor--focus) .Draftail-Toolbar {
+  display: none;
+}
+
+/* The toolbar of the focused cell sits above it, out of the flow, so it never
+   changes the cell size. */
+.TableEditor .Draftail-Editor--focus .Draftail-Toolbar {
+  position: absolute;
+  inset: auto auto calc(100% + 0.5rem) 0;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 25%);
+  z-index: 31;
+}
+
+/* Anchor positioning lets the toolbar escape the `overflow: auto` of the grid
+   and follow the cell when the grid scrolls, which `position: fixed` alone
+   cannot do. Without support, the rule above clips it near the top edge. */
+@supports (anchor-name: --a) {
+  .TableEditor .Draftail-Editor--focus {
+    anchor-name: --table-cell;
+  }
+
+  .TableEditor .Draftail-Editor--focus .Draftail-Toolbar {
+    position: fixed;
+    position-anchor: --table-cell;
+    inset: auto;
+    bottom: anchor(top);
+    left: anchor(left);
+    margin-bottom: 0.5rem;
+    position-try-fallbacks: flip-block;
+    position-visibility: anchors-visible;
+  }
+}
+
+/* Floating mode: Popper places the toolbar inside the grid. With no room above
+   the first row it flips below and covers the next row (see the grid padding).
+   The toolbar is as wide as its buttons, not as its cell, so it does not wrap
+   into a tall box. */
+.TableEditor [data-tippy-root] {
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+}
+
+.TableEditor [data-tippy-root] .tippy-box {
+  max-width: none;
+}
