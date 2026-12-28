@@ -11,6 +11,7 @@ from django.dispatch import receiver
 from django_rq import job
 import django_rq
 from reversion.models import Revision, Version
+from wagtail.fields import RichTextField
 from wagtail.models import Page, Orderable
 from wagtail.search.backends import get_search_backend
 
@@ -41,10 +42,15 @@ def handle_whitespaces(sender, **kwargs):
 
     # We start by stripping all leading and trailing whitespaces.
     obj = kwargs['instance']
-    for field_name in [f.attname for f in obj._meta.fields]:
-        v = getattr(obj, field_name)
+    for field in obj._meta.fields:
+        v = getattr(obj, field.attname)
         if hasattr(v, 'strip'):
-            setattr(obj, field_name, sanitize_html(v.strip()))
+            v = v.strip()
+            # The Wagtail editor already limits the content, and
+            # `sanitize_html` would destroy some of its tags and link data.
+            if not isinstance(field, RichTextField):
+                v = sanitize_html(v)
+            setattr(obj, field.attname, v)
     # Then we call the specific whitespace handler of the model (if it exists).
     if hasattr(obj, 'handle_whitespaces'):
         obj.handle_whitespaces()

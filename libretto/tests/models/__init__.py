@@ -1,4 +1,4 @@
-from .common import EtatTestCase
+from .common import EtatTestCase, HandleWhitespacesTestCase
 from .espace_temps import LieuTestCase, SaisonTestCase
 from .individu import IndividuTestCase
 from .oeuvre import OeuvreTestCase
