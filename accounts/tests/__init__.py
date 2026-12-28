@@ -14,3 +14,4 @@ from .login import LoginTestCase
 from .password_change import PasswordChangeTestCase, PasswordSetTestCase
 from .login_confirmation_mail import LoginConfirmationMailTestCase
 from .deletion import PageOwnerDeletionTestCase
+from .login_taken_email import LoginTakenEmailTestCase
