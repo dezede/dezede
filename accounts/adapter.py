@@ -47,7 +47,7 @@ class HierarchicUserAdapter(DefaultAccountAdapter):
             messages.warning(request, _(
                 'L’adresse e-mail de ce compte est déjà utilisée par un '
                 'autre compte. Connectez-vous avec cet autre compte ou '
-                'écrivez à contact@dezede.org.'))
+                'adressez-vous à votre responsable scientifique.'))
             return redirect('account_login')
         return super().pre_login(
             request, user, email_verification=email_verification,
