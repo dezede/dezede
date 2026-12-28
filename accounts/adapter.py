@@ -1,6 +1,11 @@
 from allauth.account.adapter import DefaultAccountAdapter
-from allauth.account.utils import has_verified_email, send_email_confirmation
+from allauth.account.models import EmailAddress
+from allauth.account.utils import (
+    has_verified_email, send_email_confirmation, user_email)
+from django.contrib import messages
+from django.shortcuts import redirect
 from django.utils.timezone import now
+from django.utils.translation import gettext as _
 
 from examens.models import TakenExam
 
@@ -36,10 +41,26 @@ class HierarchicUserAdapter(DefaultAccountAdapter):
                 user, email):
             send_email_confirmation(request, user, signup=True, email=email)
             return self.respond_email_verification_sent(request, user)
+        if user.is_active and not has_verified_email(user, email) \
+                and self._is_taken_by_another_account(
+                    user, email or user_email(user)):
+            messages.warning(request, _(
+                'L’adresse e-mail de ce compte est déjà utilisée par un '
+                'autre compte. Connectez-vous avec cet autre compte ou '
+                'écrivez à contact@dezede.org.'))
+            return redirect('account_login')
         return super().pre_login(
             request, user, email_verification=email_verification,
             signal_kwargs=signal_kwargs, email=email, signup=signup,
             redirect_url=redirect_url)
+
+    def _is_taken_by_another_account(self, user, email):
+        # allauth would try to add it to this user and break the unicity.
+        return (
+            EmailAddress.objects.filter(email=email).exists()
+            and not EmailAddress.objects.filter(
+                user=user, email__iexact=email).exists()
+        )
 
     def confirm_email(self, request, email_address):
         super(HierarchicUserAdapter, self).confirm_email(request,
