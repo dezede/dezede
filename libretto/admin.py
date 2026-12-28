@@ -21,7 +21,7 @@ from wagtail.search.backends import get_search_backend
 from wagtail.search.index import Indexed
 
 from accounts.models import HierarchicUser
-from common.utils.cache import is_user_locked, lock_user
+from common.utils.cache import has_running_export, lock_exports_to_enqueue
 from common.utils.file import FileAnalyzer
 from .models import *
 from .models.base import CommonModel
@@ -973,7 +973,7 @@ def split_pdf(modeladmin, request, queryset):
         )
         return
 
-    if is_user_locked(request.user):
+    if has_running_export(request.user.pk):
         messages.error(
             request,
             _('Une séparation de PDF de votre part est déjà en cours. '
@@ -981,9 +981,9 @@ def split_pdf(modeladmin, request, queryset):
               'd’en lancer une autre.'))
         return
 
-    lock_user(request.user)
-    for source in queryset:
-        split_pdf_job.delay(source.pk, request.user.pk)
+    with lock_exports_to_enqueue(request.user.pk):
+        for source in queryset:
+            split_pdf_job.delay(source.pk, request.user.pk)
     messages.info(
         request,
         _('La séparation de PDF est en cours. '

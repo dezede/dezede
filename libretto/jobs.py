@@ -7,12 +7,12 @@ from tempfile import TemporaryDirectory
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.utils.translation import gettext_lazy as _
-from django_rq import job
 from tqdm import trange
 
-from accounts.models import HierarchicUser
-from common.utils.cache import unlock_user
-from common.utils.export import send_pdf, send_export
+from common.utils.export import (
+    get_split_failure_mail, send_export, send_pdf,
+)
+from common.utils.export_job import export_job, set_export_subject
 from common.utils.file import FileAnalyzer
 from libretto.export import EvenementExporter, Source
 from libretto.models import Evenement
@@ -48,41 +48,50 @@ def get_pdf_num_pages(path):
     )
 
 
-@job
+def get_split_pdf_admin_title(arguments, subject):
+    source_pk = arguments['source_pk']
+    title = f'PDF split of source {source_pk}'
+    # The name is a bonus: the admins must be warned even if it fails.
+    try:
+        return f'{title} ({Source.objects.get(pk=source_pk)})'
+    except Exception:
+        return title
+
+
+@export_job(failure_mail=get_split_failure_mail,
+            admin_title=get_split_pdf_admin_title)
 @transaction.atomic
 def split_pdf(source_pk, user_pk):
-    try:
-        source = Source.objects.get(pk=source_pk)
-        assert source.is_pdf()
-        assert not source.children.exists()
-        f = source.fichier
-        num_pages = get_pdf_num_pages(f.path)
+    source = Source.objects.get(pk=source_pk)
+    assert source.is_pdf()
+    assert not source.children.exists()
+    f = source.fichier
+    num_pages = get_pdf_num_pages(f.path)
 
-        with TemporaryDirectory() as tmp:
-            for i in trange(num_pages):
-                image_path = Path(tmp) / f'{Path(f.name).stem}_{i}.jpg'
-                create_image_from_pdf(f.path, i, image_path)
-                cf = ContentFile(image_path.read_bytes(), image_path.name)
-                page = i + 1
-                source_page = Source.objects.create(
-                    parent=source, position=page, page=page, type=source.type,
-                    fichier=cf, type_fichier=FileAnalyzer.IMAGE,
-                    owner=source.owner,
-                )
-                # Generates thumbnails.
-                source_page.small_thumbnail
-                source_page.medium_thumbnail
-    finally:
-        unlock_user(HierarchicUser.objects.get(pk=user_pk))
+    with TemporaryDirectory() as tmp:
+        for i in trange(num_pages):
+            image_path = Path(tmp) / f'{Path(f.name).stem}_{i}.jpg'
+            create_image_from_pdf(f.path, i, image_path)
+            cf = ContentFile(image_path.read_bytes(), image_path.name)
+            page = i + 1
+            source_page = Source.objects.create(
+                parent=source, position=page, page=page, type=source.type,
+                fichier=cf, type_fichier=FileAnalyzer.IMAGE,
+                owner=source.owner,
+            )
+            # Generates thumbnails.
+            source_page.small_thumbnail
+            source_page.medium_thumbnail
 
 
-@job
+@export_job
 def events_to_pdf(pk_list, user_pk, site_pk, language_code):
     evenements = Evenement.objects.filter(pk__in=pk_list)
     context = {'evenements': evenements.prefetch_all}
     template_name = 'libretto/evenement_list.tex'
     n = len(pk_list)
     subject = _('de %s événements') % n
+    set_export_subject(subject)
     filename = '%s-evenements_%s' % (n, datetime.today().date().isoformat())
     send_pdf(context, template_name, subject, filename, user_pk, site_pk,
              language_code)
@@ -93,22 +102,23 @@ def export_events(extension):
         exporter = EvenementExporter(Evenement.objects.filter(pk__in=pk_list))
         n = len(pk_list)
         subject = _('de %s événements') % n
+        set_export_subject(subject)
         filename = f'{n}-evenements_{datetime.today().date().isoformat()}'
         send_export(exporter, extension, subject, filename, user_pk,
                     language_code)
     return inner
 
 
-@job
-def events_to_json(*args):
-    export_events('json')(*args)
+@export_job
+def events_to_json(pk_list, user_pk, site_pk, language_code):
+    export_events('json')(pk_list, user_pk, site_pk, language_code)
 
 
-@job
-def events_to_csv(*args):
-    export_events('csv')(*args)
+@export_job
+def events_to_csv(pk_list, user_pk, site_pk, language_code):
+    export_events('csv')(pk_list, user_pk, site_pk, language_code)
 
 
-@job
-def events_to_xlsx(*args):
-    export_events('xlsx')(*args)
+@export_job
+def events_to_xlsx(pk_list, user_pk, site_pk, language_code):
+    export_events('xlsx')(pk_list, user_pk, site_pk, language_code)
