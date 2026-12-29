@@ -13,7 +13,7 @@ from wagtail.search.backends import get_search_backend
 
 from accounts.models import HierarchicUser
 from accounts.serializers import UserSerializer
-from common.utils.export import is_user_locked, lock_user
+from common.utils.cache import has_running_export, lock_exports_to_enqueue
 from ...jobs import events_to_csv, events_to_xlsx, events_to_json
 from ...models import *
 from ...templatetags.extras import get_data
@@ -252,7 +252,7 @@ class EvenementViewSet(PublishedMixin, ReadOnlyModelViewSet):
                 {'code': 'export_not_authenticated',
                  'detail': _('Vous devez être connecté pour lancer un export.')},
                 status=403)
-        if is_user_locked(request.user):
+        if has_running_export(request.user.pk):
             return Response(
                 {'code': 'export_in_progress',
                  'detail': _('Un export de votre part est déjà en cours. '
@@ -267,10 +267,11 @@ class EvenementViewSet(PublishedMixin, ReadOnlyModelViewSet):
         qs = filter_evenements_queryset(
             self.get_queryset(), request.query_params, request)
         pk_list = list(qs.values_list('pk', flat=True))
-        lock_user(request.user)
-        site = Site.objects.get_current(request)
-        language_code = getattr(request, 'LANGUAGE_CODE', None) or get_language()
-        jobs[fmt].delay(pk_list, request.user.pk, site.pk, language_code)
+        with lock_exports_to_enqueue(request.user.pk):
+            site = Site.objects.get_current(request)
+            language_code = (getattr(request, 'LANGUAGE_CODE', None)
+                             or get_language())
+            jobs[fmt].delay(pk_list, request.user.pk, site.pk, language_code)
         return Response(
             {'code': 'export_started',
              'format': fmt.upper(),

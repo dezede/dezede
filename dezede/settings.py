@@ -267,6 +267,8 @@ RQ_QUEUES = {
         'DEFAULT_TIMEOUT': 8*60*60,  # seconds
     },
 }
+# The job class also applies to the jobs already in the queue.
+RQ = {'JOB_CLASS': 'common.utils.export_job.LockAwareJob'}
 
 EL_PAGINATION_PREVIOUS_LABEL = '<i class="fa fa-angle-left"></i>'
 EL_PAGINATION_NEXT_LABEL = '<i class="fa fa-angle-right"></i>'

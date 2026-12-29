@@ -13,7 +13,7 @@ from django.utils.translation import gettext_lazy as _
 from rq.timeouts import JobTimeoutException
 
 from accounts.models import HierarchicUser
-from .cache import is_user_locked, lock_user, unlock_user
+from .cache import has_running_export, lock_exports_to_enqueue
 from .text import remove_windows_newlines
 
 
@@ -45,7 +45,9 @@ def xelatex_to_pdf(source_code):
         out, err = p.communicate()
     except JobTimeoutException:
         p.kill()
-        out = ''.join(p.stdout)
+        # Reaps the process, so none is left when the job ends.
+        p.communicate()
+        raise
 
     if p.returncode:
         e = RuntimeError('Error while generating PDF using XeLaTeX.')
@@ -56,15 +58,15 @@ def xelatex_to_pdf(source_code):
 
 
 def launch_export(job, request, data, file_extension, subject):
-    if is_user_locked(request.user):
+    if has_running_export(request.user.pk):
         messages.error(request,
                        _('Un export de votre part est déjà en cours. '
                          'Veuillez attendre la fin de celui-ci avant d’en '
                          'lancer un autre.'))
     else:
-        lock_user(request.user)
-        site = Site.objects.get_current(request)
-        job.delay(data, request.user.pk, site.pk, request.LANGUAGE_CODE)
+        with lock_exports_to_enqueue(request.user.pk):
+            site = Site.objects.get_current(request)
+            job.delay(data, request.user.pk, site.pk, request.LANGUAGE_CODE)
         messages.info(request,
                       _('La génération de l’export %s %s est en cours. '
                         'Un courriel le contenant vous sera envoyé d’ici '
@@ -115,6 +117,28 @@ def get_failure_mail(subject, user):
     return mail
 
 
+def get_split_failure_mail(subject, user):
+    body = _("""
+        <p>Bonjour,</p>
+
+        <p>
+            La séparation du PDF que vous venez de demander
+            a échoué.  Le développeur de Dezède a été averti par mail et
+            va tenter de corriger cela dans les plus brefs délais.
+        </p>
+
+        <p>
+            Bien cordialement,<br />
+            L’équipe Dezède
+        </p>
+    """)
+
+    mail = EmailMessage(_('Échec de la séparation du PDF'),
+                        body=body, to=(user.email,))
+    mail.content_subtype = 'html'
+    return mail
+
+
 def send_pdf(context, template_name, subject, filename, user_pk, site_pk,
              language_code):
     translation.activate(language_code)
@@ -126,17 +150,12 @@ def send_pdf(context, template_name, subject, filename, user_pk, site_pk,
         user=user,
         SITE=Site.objects.get(pk=site_pk),
         source_dict={})
-    try:
-        # Le document XeLaTeX est toujours composé avec l’option « french »
-        # de babel : son contenu (données musicologiques, mise en forme)
-        # doit donc toujours être rendu en français, quelle que soit la
-        # langue de l’utilisateur ayant demandé l’export.
-        with translation.override('fr'):
-            tex = render_to_string(template_name, context)
-    except JobTimeoutException:
-        get_failure_mail(subject, user).send()
-        unlock_user(user)
-        raise
+    # Le document XeLaTeX est toujours composé avec l’option « french »
+    # de babel : son contenu (données musicologiques, mise en forme)
+    # doit donc toujours être rendu en français, quelle que soit la
+    # langue de l’utilisateur ayant demandé l’export.
+    with translation.override('fr'):
+        tex = render_to_string(template_name, context)
 
     try:
         pdf_content = xelatex_to_pdf(tex).read()
@@ -149,8 +168,6 @@ def send_pdf(context, template_name, subject, filename, user_pk, site_pk,
 
     mail.send()
 
-    unlock_user(user)
-
 
 def send_export(exporter_instance, extension, subject, filename, user_pk,
                 language_code):
@@ -158,15 +175,9 @@ def send_export(exporter_instance, extension, subject, filename, user_pk,
     user = HierarchicUser.objects.get(pk=user_pk)
     request = HttpRequest()
     request.user = user
-    try:
-        file_content = getattr(exporter_instance, f'to_{extension}')()
-    except JobTimeoutException:
-        get_failure_mail(subject, user).send()
-        unlock_user(user)
-        raise
+    file_content = getattr(exporter_instance, f'to_{extension}')()
     if isinstance(file_content, tuple):
         extension, file_content = file_content
     filename += f'.{extension}'
     get_success_mail(subject, user, filename, file_content,
                      exporter_instance.CONTENT_TYPES[extension]).send()
-    unlock_user(user)

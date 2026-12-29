@@ -25,7 +25,7 @@ from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.response import Response
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
-from common.utils.cache import is_user_locked, lock_user
+from common.utils.cache import has_running_export, lock_exports_to_enqueue
 from common.utils.sql import get_raw_query
 from libretto.api.rest import public_serializers as ps
 from libretto.api.rest.authority_tables import (
@@ -777,19 +777,21 @@ class DossierViewSet(ReadOnlyModelViewSet):
                  'detail': _('Vous devez être connecté pour lancer un '
                              'export.')},
                 status=403)
-        if is_user_locked(request.user):
+        if has_running_export(request.user.pk):
             return Response(
                 {'code': 'export_in_progress',
                  'detail': _('Un export de votre part est déjà en cours. '
                              'Veuillez attendre la fin de celui-ci avant d’en '
                              'lancer un autre.')},
                 status=409)
-        lock_user(request.user)
-        site = Site.objects.get_current(request)
-        # LocaleMiddleware sets LANGUAGE_CODE on a real request; fall back to the
-        # active language so the action never 500s outside that middleware.
-        language_code = getattr(request, 'LANGUAGE_CODE', None) or get_language()
-        export_job.delay(data, request.user.pk, site.pk, language_code)
+        with lock_exports_to_enqueue(request.user.pk):
+            site = Site.objects.get_current(request)
+            # LocaleMiddleware sets LANGUAGE_CODE on a real request; fall back
+            # to the active language so the action never 500s outside that
+            # middleware.
+            language_code = (getattr(request, 'LANGUAGE_CODE', None)
+                             or get_language())
+            export_job.delay(data, request.user.pk, site.pk, language_code)
         return Response(
             {'code': 'export_started',
              'format': file_extension,
